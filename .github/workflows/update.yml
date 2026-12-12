@@ -3,7 +3,11 @@ name: Mise à jour de la carte
 on:
   schedule:
     - cron: "30 4 * * *"   # tous les jours à 04:30 UTC (la source amont publie vers 03:00 UTC)
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      gdelt_days:
+        description: "GDELT : recalculer les N derniers jours (laisser 7 pour un premier lancement ; max conseillé 30)"
+        default: "7"
   push:
     paths: ["data/events.json", "src/template.html", "config.json"]
 
@@ -20,6 +24,8 @@ jobs:
           python-version: "3.12"
       - run: pip install shapely pyproj
       - name: Régénérer données et page
+        env:
+          GDELT_BACKFILL_DAYS: ${{ github.event.inputs.gdelt_days }}
         run: python3 scripts/update.py
       - name: Commit si changement
         run: |
