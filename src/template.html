@@ -94,7 +94,9 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<div id="err" style="display:none;position:absolute;z-index:900;top:60px;left:12px;right:12px;background:#b71c1c;color:#fff;padding:10px 12px;border-radius:10px;font-size:13px"></div>
 <script>
+addEventListener("error", e => { const b = document.getElementById("err"); b.style.display = "block"; b.textContent = "Erreur de la page : " + (e.message || "inconnue") + " (ligne " + (e.lineno || "?") + ")"; });
 const D = /*__DATA__*/null;
 const snaps = D.snapshots, series = D.series, events = D.events;
 const fmt = d => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", {day:"numeric", month:"long", year:"numeric"});
@@ -109,7 +111,7 @@ map.fitBounds([[45.2, 33.5], [50.6, 40.5]], wide ? {paddingBottomRight:[0, 0], p
 L.control.zoom({position:"topright"}).addTo(map);
 // Fond de secours intégré (fonctionne sans réseau) ; les tuiles en ligne s'affichent par-dessus si elles chargent.
 map.getContainer().style.background = "#cfe3f1";
-D.basemap.forEach(c => L.geoJSON(c.g, {style:{color:"#9aa5b4", weight:1, fillColor:"#f3f1ea", fillOpacity:1}, interactive:false}).addTo(map));
+(D.basemap || []).forEach(c => L.geoJSON(c.g, {style:{color:"#9aa5b4", weight:1, fillColor:"#f3f1ea", fillOpacity:1}, interactive:false}).addTo(map));
 [["Kyiv",50.45,30.52],["Kharkiv",49.99,36.23],["Dnipro",48.46,35.05],["Zaporizhzhia",47.84,35.14],["Donetsk",48.0,37.8],
  ["Luhansk",48.57,39.3],["Odesa",46.48,30.73],["Kherson",46.64,32.62],["Mariupol",47.1,37.55],["Sevastopol",44.62,33.53],["Kramatorsk",48.74,37.58]]
  .forEach(([n,la,lo]) => L.circleMarker([la,lo], {radius:2.5, color:"#555", weight:1, fillOpacity:1, interactive:false}).bindTooltip(n, {permanent:true, direction:"right", className:"city", offset:[4,0]}).addTo(map));
@@ -136,7 +138,7 @@ cmpSel.value = 0;
 document.getElementById("srcline").textContent =
   `${snaps[0].date.slice(0,4)} → ${snaps[snaps.length-1].date.slice(0,4)} · contours VIINA puis DeepState`;
 document.getElementById("foot").textContent =
-  "Contours simplifiés (~500 m), un instantané tous les 7 à 14 jours. Avant le 8 juillet 2024 : VIINA (zones contrôlées ou contestées, dérivées de la presse, par localité : précision grossière ; surfaces non comparables au centimètre avec DeepState). Ensuite : DeepState. Un événement s'affiche 3 mois avant et après sa date, avec une opacité décroissante : sa date exacte est dans la fiche.";
+  "Version de la page : /*__BUILD__*/. Contours simplifiés (~500 m), un instantané tous les 7 à 14 jours. Avant le 8 juillet 2024 : VIINA (zones contrôlées ou contestées, dérivées de la presse, par localité : précision grossière ; surfaces non comparables au centimètre avec DeepState). Ensuite : DeepState. Un événement s'affiche 3 mois avant et après sa date, avec une opacité décroissante : sa date exacte est dans la fiche.";
 
 function draw() {
   const i = +slider.value, j = +cmpSel.value;

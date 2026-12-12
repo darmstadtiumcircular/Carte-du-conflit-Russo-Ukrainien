@@ -32,6 +32,8 @@ if not carto_key:
     print("ATTENTION : aucune clé CARTO (config.json) : seul le fond de secours intégré sera affiché.")
 html = (root / "src/template.html").read_text(encoding="utf-8").replace("/*__DATA__*/null", payload)
 html = html.replace('/*__CARTO_KEY__*/""', json.dumps(carto_key))
+import datetime
+html = html.replace("/*__BUILD__*/", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
 out = root / "dist/carte.html"
 out.parent.mkdir(exist_ok=True)
 out.write_text(html, encoding="utf-8")
