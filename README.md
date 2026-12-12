@@ -12,6 +12,7 @@ courbe de surface, et événements localisés avec leur source cliquable.
 | `data/frontline.json` | Contours de la zone occupée (VIINA puis DeepState, tous les 7-14 jours) + surface quotidienne. |
 | `data/events.json` | Événements : date, lieu (lat/lon), titre, type, précision, statut, **source obligatoire**. |
 | `scripts/update.py` | Récupère l'historique à jour, régénère données et page. |
+| `scripts/gdelt_events.py` | Détection automatique d'événements via GDELT → `data/events_gdelt.json`. |
 | `scripts/add_event.py` | Ajoute un événement (refuse s'il n'a pas de source). |
 | `scripts/build_site.py` | Valide les événements et assemble `dist/carte.html`. |
 | `.github/workflows/update.yml` | Mise à jour quotidienne automatique. |
@@ -35,11 +36,28 @@ python3 scripts/add_event.py --date 2026-03-02 --lat 48.73 --lon 37.58 --place K
 python3 scripts/build_site.py
 ```
 
+## Événements automatiques (GDELT)
+
+`scripts/gdelt_events.py` lit les fichiers « Events » de GDELT 2.0 (toutes les 15 min, gratuit, sans clé), garde les combats
+(codes CAMEO 18/19/20) situés dans une ville d'Ukraine ou de Russie avec un acteur UKR/RUS, au moins 3 sources et 5 mentions,
+fusionne les doublons (même jour, maille de 0,1°) et garde les 5 meilleurs par jour dans `data/events_gdelt.json`.
+Le workflow quotidien l'exécute ; une panne de GDELT ne bloque pas la mise à jour du front.
+
+- Sur la carte, ces événements sont masqués par défaut : case « Auto (GDELT) » dans le panneau. Marqueurs gris pointillés,
+  statut « automatique, non vérifié ». Titre et position sont générés automatiquement : ils peuvent être faux.
+- Rattrapage : Actions > « Mise à jour de la carte » > Run workflow > champ « gdelt_days » (7 par défaut, 30 max conseillé).
+- Réglage des seuils : `python3 scripts/gdelt_events.py --dry-run --days 2 --min-sources 3 --min-mentions 5 --per-day 5`
+  affiche les candidats sans rien écrire. Les journaux du workflow indiquent aussi le nombre de lignes lues et retenues.
+- Limite : un seul instant d'observation par événement (mentions comptées à sa première apparition), pas d'historique avant
+  le premier lancement (le rattrapage remonte au plus à quelques semaines). Citer : « GDELT Project » (gdeltproject.org).
+- Non testé sur les vrais serveurs GDELT depuis l'environnement de création (accès bloqué) : le code a été vérifié sur des
+  données synthétiques au format officiel à 61 colonnes.
+
 ## Clé CARTO (fond de carte)
 
 Depuis le 25 septembre 2026, CARTO exige une clé pour ses tuiles raster (gratuite : carto.com/basemaps/apikey).
-Mets-la dans `config.json` à la racine : `{"carto_key": "TA_CLE"}`, puis commit. Le workflow reconstruit la page
-(ou lance `python3 scripts/build_site.py` en local). Sans clé, seul le fond de secours intégré s'affiche.
+Mets-la dans `config.json`, à côté de l'`index.html` servi par GitHub Pages : `{"carto_key": "TA_CLE"}`, puis commit.
+La page lit ce fichier au chargement (aucune reconstruction nécessaire) ; le workflow peut aussi l'intégrer à la construction. Sans clé, seul le fond de secours intégré s'affiche.
 La clé sera visible dans le code de la page publique : c'est normal pour des tuiles ; restreins-la dans le tableau
 de bord CARTO si l'option existe, et ne la réutilise pas sur d'autres projets. L'attribution « © OpenStreetMap
 contributors © CARTO » est affichée et ne doit pas être retirée.

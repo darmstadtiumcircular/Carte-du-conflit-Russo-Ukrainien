@@ -76,6 +76,7 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
   <div class="stats" style="margin-top:6px">
     <button id="refresh" title="Télécharge les nouveaux jours depuis le dépôt DeepState">↻ Actualiser</button>
     <span id="refreshMsg"></span>
+    <label id="autoWrap" style="display:none"><input type="checkbox" id="autoEv"> Auto (GDELT) <span id="autoCount"></span></label>
   </div>
   <details>
     <summary>Légende et notes</summary>
@@ -111,21 +112,29 @@ map.fitBounds([[45.2, 33.5], [50.6, 40.5]], wide ? {paddingBottomRight:[0, 0], p
 L.control.zoom({position:"topright"}).addTo(map);
 // Fond de secours intégré (fonctionne sans réseau) ; les tuiles en ligne s'affichent par-dessus si elles chargent.
 map.getContainer().style.background = "#cfe3f1";
-(D.basemap || []).forEach(c => L.geoJSON(c.g, {style:{color:"#9aa5b4", weight:1, fillColor:"#f3f1ea", fillOpacity:1}, interactive:false}).addTo(map));
+const fallback = L.layerGroup().addTo(map);   // fond de secours : retiré dès que les vraies tuiles se chargent
+(D.basemap || []).forEach(c => L.geoJSON(c.g, {style:{color:"#9aa5b4", weight:1, fillColor:"#f3f1ea", fillOpacity:1}, interactive:false}).addTo(fallback));
 [["Kyiv",50.45,30.52],["Kharkiv",49.99,36.23],["Dnipro",48.46,35.05],["Zaporizhzhia",47.84,35.14],["Donetsk",48.0,37.8],
  ["Luhansk",48.57,39.3],["Odesa",46.48,30.73],["Kherson",46.64,32.62],["Mariupol",47.1,37.55],["Sevastopol",44.62,33.53],["Kramatorsk",48.74,37.58]]
- .forEach(([n,la,lo]) => L.circleMarker([la,lo], {radius:2.5, color:"#555", weight:1, fillOpacity:1, interactive:false}).bindTooltip(n, {permanent:true, direction:"right", className:"city", offset:[4,0]}).addTo(map));
-// Depuis le 25/09/2026, CARTO exige une clé pour ses tuiles raster. La clé vient de config.json (voir README).
-const CARTO_KEY = /*__CARTO_KEY__*/"";
+ .forEach(([n,la,lo]) => L.circleMarker([la,lo], {radius:2.5, color:"#555", weight:1, fillOpacity:1, interactive:false}).bindTooltip(n, {permanent:true, direction:"right", className:"city", offset:[4,0]}).addTo(fallback));
 map.attributionControl.addAttribution("Fond de secours : Natural Earth");
-if (CARTO_KEY) L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=" + encodeURIComponent(CARTO_KEY), {
-  maxZoom:12,
-  attribution:"&copy; OpenStreetMap contributors &copy; CARTO"
-}).addTo(map);
+// Depuis le 25/09/2026, CARTO exige une clé pour ses tuiles raster.
+// La clé est lue dans la page (si elle a été injectée à la construction) sinon dans config.json, à côté de la page.
+const CARTO_KEY = /*__CARTO_KEY__*/"";
+function addTiles(key) {
+  const t = L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=" + encodeURIComponent(key), {
+    maxZoom:12, attribution:"&copy; OpenStreetMap contributors &copy; CARTO"
+  }).addTo(map);
+  t.once("tileload", () => map.removeLayer(fallback));   // « tileload » = tuile réellement reçue
+}
+if (CARTO_KEY) addTiles(CARTO_KEY);
+else fetch("config.json", {cache:"no-store"}).then(r => r.ok ? r.json() : null)
+  .then(c => { if (c && c.carto_key) addTiles(c.carto_key); }).catch(() => {});
 
 let curLayer = null, cmpLayer = null;
 const evLayer = L.layerGroup().addTo(map);
-const typeColor = {"Mouvement du front":"#f9a825", "Revendication":"#8e24aa", "Analyse":"#00897b", "Frappe / attaque":"#d84315", "Frappe":"#d84315", "Politique / diplomatie":"#3949ab"};
+const typeColor = {"Mouvement du front":"#f9a825", "Revendication":"#8e24aa", "Analyse":"#00897b", "Frappe / attaque":"#d84315", "Frappe":"#d84315", "Politique / diplomatie":"#3949ab", "Auto (GDELT)":"#9e9e9e"};
+let showAuto = false;                 // événements détectés automatiquement : masqués par défaut (bruités)
 const WINDOW = 90; // un événement est visible 90 jours avant et après sa date
 
 const slider = document.getElementById("slider");
@@ -187,11 +196,13 @@ const markers = new Map();
 const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5);
 function drawEvents(cur) {
   evLayer.clearLayers(); markers.clear();
-  const visible = events.map(e => ({e, delta: dayDiff(cur, e.date)})).filter(x => Math.abs(x.delta) <= WINDOW);
+  const visible = events.map(e => ({e, delta: dayDiff(cur, e.date)})).filter(x => Math.abs(x.delta) <= WINDOW && (!x.e.auto || showAuto));
   visible.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));   // les plus proches de la date au-dessus
   visible.forEach(({e, delta}) => {
     const k = Math.abs(delta) / WINDOW;                              // 0 = le jour même, 1 = au bord de la fenêtre
-    const m = L.circleMarker([e.lat, e.lon], {radius: 8 - 3 * k, weight: delta === 0 ? 3 : 2, color: "#1b1f24",
+    const m = L.circleMarker([e.lat, e.lon], e.auto
+      ? {radius: 6 - 2 * k, weight: 1.5, color: "#616161", dashArray: "2 2", fillColor: "#9e9e9e", fillOpacity: .25 * (1 - k) + .1, opacity: 1 - .6 * k}
+      : {radius: 8 - 3 * k, weight: delta === 0 ? 3 : 2, color: "#1b1f24",
       fillColor: typeColor[e.type] || "#f9a825", fillOpacity: 1 - .75 * k, opacity: 1 - .65 * k})
       .bindPopup(popupHtml(e, delta), {maxWidth: 260}).addTo(evLayer);
     markers.set(e.id, m);
@@ -205,7 +216,7 @@ function renderList(visible) {
   const list = [...visible].sort((a, b) => b.date.localeCompare(a.date));
   document.getElementById("sheetTitle").textContent = "Événements à ± 3 mois";
   box.innerHTML = list.length ? list.map(e => `<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><br>
-    <small>${esc(fmtShort(e.date))} · ${esc(e.place)} · ${esc(e.source_name)}</small></div>`).join("")
+    <small>${esc(fmtShort(e.date))} · ${esc(e.place)} · ${esc(e.source_name)}${e.auto ? " · auto" : ""}</small></div>`).join("")
     : "<p>Aucun événement dans les 3 mois autour de cette date.</p>";
   box.querySelectorAll(".ev").forEach(n => n.onclick = () => {
     const e = events.find(x => x.id === n.dataset.id), m = markers.get(n.dataset.id);
@@ -261,6 +272,14 @@ async function refresh() {
   btn.disabled = false;
 }
 document.getElementById("refresh").onclick = refresh;
+
+const nAuto = events.filter(e => e.auto).length;
+if (nAuto) {
+  document.getElementById("autoWrap").style.display = "";
+  document.getElementById("autoCount").textContent = `(${nAuto})`;
+  document.getElementById("autoEv").onchange = ev => { showAuto = ev.target.checked; draw(); };
+  document.getElementById("foot").textContent += " Événements « auto » : détectés par le projet GDELT (gdeltproject.org), position et titre générés automatiquement, non vérifiés.";
+}
 
 slider.oninput = draw;
 cmpSel.onchange = draw;
