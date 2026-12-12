@@ -38,20 +38,27 @@ python3 scripts/build_site.py
 
 ## Événements automatiques (GDELT)
 
-`scripts/gdelt_events.py` lit les fichiers « Events » de GDELT 2.0 (toutes les 15 min, gratuit, sans clé), garde les combats
-(codes CAMEO 18/19/20) situés dans une ville d'Ukraine ou de Russie avec un acteur UKR/RUS, au moins 3 sources et 5 mentions,
-fusionne les doublons (même jour, maille de 0,1°) et garde les 5 meilleurs par jour dans `data/events_gdelt.json`.
-Le workflow quotidien l'exécute ; une panne de GDELT ne bloque pas la mise à jour du front.
+`scripts/gdelt_events.py` lit les fichiers « Events » de GDELT 2.0 (toutes les 15 min, gratuit, sans clé) et garde les combats
+et attaques (codes CAMEO 18/19/20) situés dans une ville d'Ukraine ou de Russie, avec un acteur UKR/RUS, au moins 4 sources
+et 8 mentions. Résultat : `data/events_gdelt.json`. Le workflow quotidien l'exécute ; une panne de GDELT ne bloque pas le front.
 
-- Sur la carte, ces événements sont masqués par défaut : case « Auto (GDELT) » dans le panneau. Marqueurs gris pointillés,
-  statut « automatique, non vérifié ». Titre et position sont générés automatiquement : ils peuvent être faux.
-- Rattrapage : Actions > « Mise à jour de la carte » > Run workflow > champ « gdelt_days » (7 par défaut, 30 max conseillé).
-- Réglage des seuils : `python3 scripts/gdelt_events.py --dry-run --days 2 --min-sources 3 --min-mentions 5 --per-day 5`
-  affiche les candidats sans rien écrire. Les journaux du workflow indiquent aussi le nombre de lignes lues et retenues.
-- Limite : un seul instant d'observation par événement (mentions comptées à sa première apparition), pas d'historique avant
-  le premier lancement (le rattrapage remonte au plus à quelques semaines). Citer : « GDELT Project » (gdeltproject.org).
-- Non testé sur les vrais serveurs GDELT depuis l'environnement de création (accès bloqué) : le code a été vérifié sur des
-  données synthétiques au format officiel à 61 colonnes.
+**Limite de fond** : GDELT place l'événement sur un lieu *cité dans l'article*, pas forcément là où l'action a eu lieu.
+Garde-fous appliqués :
+- homonymes mal géocodés écartés (une grande ville située à plus de 30 km de sa vraie position) ;
+- combats à moins de 80 km de la ligne de front du jour ; lieux russes à moins de 250 km du front ;
+- une source qui cite plusieurs lieux : un seul est gardé (le mieux noté) et c'est signalé dans la fiche ;
+- doublons : même histoire reprise par plusieurs médias, ou événements à moins de 15 km à ±1 jour, fusionnés ; 5 meilleurs par jour.
+
+Sur la carte : masqués par défaut (case « Auto (GDELT) »), marqueurs gris pointillés, statut « automatique, non vérifié ».
+La fiche indique la distance estimée au front. Titre et position sont générés automatiquement et restent approximatifs.
+
+- Rattrapage / recalcul : Actions > « Mise à jour de la carte » > Run workflow > `gdelt_days` (7 par défaut, 30 max conseillé).
+  Un recalcul remplace les événements automatiques de la période.
+- Réglage : `python3 scripts/gdelt_events.py --dry-run --days 2 --min-sources 4 --min-mentions 8 --per-day 5` ; le journal
+  indique le nombre d'événements écartés par motif.
+- Pas d'historique avant le premier lancement. Citer : « GDELT Project » (gdeltproject.org).
+- Vérifié sur des données synthétiques au format officiel (61 colonnes) et sur des cas réels de ce dépôt ; pas testé sur les
+  serveurs GDELT depuis l'environnement de création (accès bloqué).
 
 ## Clé CARTO (fond de carte)
 
