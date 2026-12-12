@@ -3,7 +3,7 @@
 
 Usage: python3 scripts/build_site.py
 """
-import json, pathlib
+import json, os, pathlib
 
 root = pathlib.Path(__file__).resolve().parent.parent
 front = json.loads((root / "data/frontline.json").read_text(encoding="utf-8"))
@@ -24,7 +24,14 @@ for e in events:
 base = json.loads((root / "data/basemap.json").read_text(encoding="utf-8"))
 data = {"basemap": base, "snapshots": front["snapshots"], "series": front["series"], "events": events}
 payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
+# Clé CARTO : variable d'environnement CARTO_KEY, sinon config.json {"carto_key": "..."}
+cfg_path = root / "config.json"
+cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+carto_key = os.environ.get("CARTO_KEY") or cfg.get("carto_key", "")
+if not carto_key:
+    print("ATTENTION : aucune clé CARTO (config.json) : seul le fond de secours intégré sera affiché.")
 html = (root / "src/template.html").read_text(encoding="utf-8").replace("/*__DATA__*/null", payload)
+html = html.replace('/*__CARTO_KEY__*/""', json.dumps(carto_key))
 out = root / "dist/carte.html"
 out.parent.mkdir(exist_ok=True)
 out.write_text(html, encoding="utf-8")

@@ -113,8 +113,11 @@ D.basemap.forEach(c => L.geoJSON(c.g, {style:{color:"#9aa5b4", weight:1, fillCol
 [["Kyiv",50.45,30.52],["Kharkiv",49.99,36.23],["Dnipro",48.46,35.05],["Zaporizhzhia",47.84,35.14],["Donetsk",48.0,37.8],
  ["Luhansk",48.57,39.3],["Odesa",46.48,30.73],["Kherson",46.64,32.62],["Mariupol",47.1,37.55],["Sevastopol",44.62,33.53],["Kramatorsk",48.74,37.58]]
  .forEach(([n,la,lo]) => L.circleMarker([la,lo], {radius:2.5, color:"#555", weight:1, fillOpacity:1, interactive:false}).bindTooltip(n, {permanent:true, direction:"right", className:"city", offset:[4,0]}).addTo(map));
-L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-  maxZoom:12, subdomains:"abcd",
+// Depuis le 25/09/2026, CARTO exige une clé pour ses tuiles raster. La clé vient de config.json (voir README).
+const CARTO_KEY = "";
+map.attributionControl.addAttribution("Fond de secours : Natural Earth");
+if (CARTO_KEY) L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=" + encodeURIComponent(CARTO_KEY), {
+  maxZoom:12,
   attribution:"&copy; OpenStreetMap contributors &copy; CARTO"
 }).addTo(map);
 

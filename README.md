@@ -7,6 +7,7 @@ courbe de surface, et événements localisés avec leur source cliquable.
 
 | Chemin | Rôle |
 |---|---|
+| `config.json` | Réglages : clé CARTO. |
 | `index.html`, `docs/index.html`, `dist/carte.html` | La carte, autonome (données intégrées), en trois copies identiques : racine et `docs/` pour GitHub Pages. |
 | `data/frontline.json` | Contours de la zone occupée (VIINA puis DeepState, tous les 7-14 jours) + surface quotidienne. |
 | `data/events.json` | Événements : date, lieu (lat/lon), titre, type, précision, statut, **source obligatoire**. |
@@ -33,6 +34,15 @@ python3 scripts/add_event.py --date 2026-03-02 --lat 48.73 --lon 37.58 --place K
   --title "..." --type "Frappe" --precision ville --source-name "ISW" --source-url "https://..." --status "confirmé"
 python3 scripts/build_site.py
 ```
+
+## Clé CARTO (fond de carte)
+
+Depuis le 25 septembre 2026, CARTO exige une clé pour ses tuiles raster (gratuite : carto.com/basemaps/apikey).
+Mets-la dans `config.json` à la racine : `{"carto_key": "TA_CLE"}`, puis commit. Le workflow reconstruit la page
+(ou lance `python3 scripts/build_site.py` en local). Sans clé, seul le fond de secours intégré s'affiche.
+La clé sera visible dans le code de la page publique : c'est normal pour des tuiles ; restreins-la dans le tableau
+de bord CARTO si l'option existe, et ne la réutilise pas sur d'autres projets. L'attribution « © OpenStreetMap
+contributors © CARTO » est affichée et ne doit pas être retirée.
 
 ## Actualiser depuis la carte (sans script)
 
