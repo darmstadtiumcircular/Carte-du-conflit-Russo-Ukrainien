@@ -7,7 +7,7 @@ courbe de surface, et événements localisés avec leur source cliquable.
 
 | Chemin | Rôle |
 |---|---|
-| `dist/carte.html` | La carte, autonome (données intégrées). À ouvrir dans un navigateur. |
+| `index.html`, `docs/index.html`, `dist/carte.html` | La carte, autonome (données intégrées), en trois copies identiques : racine et `docs/` pour GitHub Pages. |
 | `data/frontline.json` | Contours de la zone occupée (VIINA puis DeepState, tous les 7-14 jours) + surface quotidienne. |
 | `data/events.json` | Événements : date, lieu (lat/lon), titre, type, précision, statut, **source obligatoire**. |
 | `scripts/update.py` | Récupère l'historique à jour, régénère données et page. |
@@ -17,10 +17,11 @@ courbe de surface, et événements localisés avec leur source cliquable.
 
 ## Mise à jour automatique
 
-1. Crée un dépôt GitHub avec ces fichiers.
-2. Réglages > Pages > « Deploy from a branch » > branche `main`, dossier `/docs`.
-3. Le workflow tourne chaque jour à 04:30 UTC (et à la demande depuis l'onglet Actions) : il télécharge
-   l'historique, reconstruit la carte et commit `data/`, `dist/` et `docs/`.
+1. Crée un dépôt GitHub et envoie tout le contenu de ce dossier, **y compris le dossier caché `.github`** (il contient le workflow ; il est souvent oublié lors d'un glisser-déposer).
+2. Réglages > Pages > « Deploy from a branch » > branche `main`, dossier `/ (root)` **ou** `/docs` : les deux contiennent un `index.html`.
+   Si le site affiche le README au lieu de la carte, c'est qu'aucun `index.html` n'est à l'endroit choisi.
+3. Onglet Actions > « Mise à jour de la carte » > Run workflow, pour vérifier. Ensuite il tourne chaque jour à 04:30 UTC :
+   il télécharge l'historique, reconstruit la carte et commit `data/`, `dist/`, `docs/` et `index.html`.
 
 En local : `pip install shapely pyproj && python3 scripts/update.py`.
 Le script affiche un avertissement si la dernière donnée a plus de 3 jours.

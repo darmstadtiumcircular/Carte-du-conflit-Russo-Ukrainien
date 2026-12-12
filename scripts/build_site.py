@@ -28,4 +28,8 @@ html = (root / "src/template.html").read_text(encoding="utf-8").replace("/*__DAT
 out = root / "dist/carte.html"
 out.parent.mkdir(exist_ok=True)
 out.write_text(html, encoding="utf-8")
+# Copies pour GitHub Pages : docs/index.html (réglage « /docs ») et index.html (réglage « racine »)
+(root / "docs").mkdir(exist_ok=True)
+for extra in (root / "docs/index.html", root / "index.html"):
+    extra.write_text(html, encoding="utf-8")
 print(f"{out} ({out.stat().st_size/1e6:.1f} Mo) : {len(data['snapshots'])} instantanés, {len(events)} événements")
