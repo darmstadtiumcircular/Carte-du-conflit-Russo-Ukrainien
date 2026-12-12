@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Évolution de la ligne de front</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --bg:#ffffff; --fg:#1b1f24; --muted:#5f6b7a; --line:#d9dee5; --panel:#ffffffee;
+  --occ:#c62828; --cmp:#1565c0; --accent:#1b1f24;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#14171c; --fg:#e8ebef; --muted:#9aa5b4; --line:#2c333d; --panel:#14171cee; --occ:#ef5350; --cmp:#64b5f6; --accent:#e8ebef; }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#map{position:absolute;inset:0}
+.leaflet-container{background:var(--bg)}
+#top{position:absolute;z-index:500;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top)) 14px 8px;
+  background:linear-gradient(var(--panel),transparent);pointer-events:none}
+#top{padding-right:70px!important}
+#top h1{margin:0;font-size:16px;font-weight:650}
+#top p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+#panel{position:absolute;z-index:500;left:0;right:0;bottom:0;background:var(--panel);backdrop-filter:blur(8px);
+  border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));
+  max-width:640px;margin:0 auto}
+.row{display:flex;align-items:center;gap:10px}
+.date{font-size:18px;font-weight:650;flex:1}
+button{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer}
+button:active{background:var(--line)}
+button.primary{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+input[type=range]{width:100%;margin:10px 0 4px;accent-color:var(--occ)}
+.stats{display:flex;gap:6px 8px;font-size:13px;color:var(--muted);flex-wrap:wrap;align-items:center}
+details{margin-top:6px;font-size:12px;color:var(--muted)}
+summary{cursor:pointer}
+.stats b{color:var(--fg);font-weight:650}
+.delta.up{color:var(--occ)} .delta.down{color:var(--cmp)}
+#spark{width:100%;height:26px;display:block;margin:2px 0 6px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
+.sw{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 6px;max-width:100%}
+.foot{margin-top:8px;font-size:11px;color:var(--muted)}
+#sheet{position:absolute;z-index:600;left:0;right:0;bottom:0;top:30%;background:var(--bg);border-radius:16px 16px 0 0;
+  border-top:1px solid var(--line);padding:14px;overflow:auto;display:none;max-width:640px;margin:0 auto}
+#sheet.open{display:block}
+#sheet h2{margin:0 0 8px;font-size:16px}
+.ev{padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.ev small{color:var(--muted)}
+.badge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--muted);margin-left:4px}
+.city{background:transparent;border:0;box-shadow:none;color:#444;font-size:11px;padding:0}
+.city:before{display:none}
+.pop b{display:block;margin-bottom:2px}
+.pop .m{color:#5f6b7a;font-size:12px}
+.pop a{color:#1565c0}
+@media (min-width:700px){ #panel{left:16px;right:auto;bottom:16px;width:420px;border-radius:16px;border:1px solid var(--line)} #sheet{left:auto;right:16px;top:70px;bottom:16px;width:380px;border-radius:16px;border:1px solid var(--line)} }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="top"><h1>Évolution de la ligne de front</h1><p id="srcline"></p></div>
+
+<div id="panel">
+  <div class="row">
+    <div class="date" id="dateLabel"></div>
+    <button id="evBtn">Événements</button>
+    <button id="play" class="primary" aria-label="Lecture">▶</button>
+  </div>
+  <input id="slider" type="range" min="0" value="0" step="1" aria-label="Date">
+  <svg id="spark" viewBox="0 0 300 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div class="stats">
+    <span>Zone occupée <b id="area"></b> <span class="badge" id="srcBadge"></span></span>
+    <span id="deltaWrap"><b id="delta" class="delta"></b> depuis</span>
+    <select id="cmpSel" aria-label="Date de comparaison"></select>
+  </div>
+  <div class="stats" style="margin-top:6px">
+    <button id="refresh" title="Télécharge les nouveaux jours depuis le dépôt DeepState">↻ Actualiser</button>
+    <span id="refreshMsg"></span>
+  </div>
+  <details>
+    <summary>Légende et notes</summary>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--occ);opacity:.55"></i>Zone occupée (DeepState)</span>
+      <span><i class="sw" style="border:2px dashed var(--cmp);height:0;width:16px"></i>Contour à la date comparée</span>
+      <span><i class="sw" style="background:#f9a825;border-radius:50%;width:10px"></i>Événement sourcé</span>
+    </div>
+    <div class="foot" id="foot"></div>
+  </details>
+</div>
+
+<div id="sheet" role="dialog" aria-label="Liste des événements">
+  <div class="row"><h2 style="flex:1" id="sheetTitle">Événements</h2><button id="closeSheet">Fermer</button></div>
+  <div id="evList"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const D = /*__DATA__*/null;
+const snaps = D.snapshots, series = D.series, events = D.events;
+const fmt = d => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", {day:"numeric", month:"long", year:"numeric"});
+const fmtShort = d => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", {day:"numeric", month:"short", year:"2-digit"});
+const nf = new Intl.NumberFormat("fr-FR");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+const map = L.map("map", {zoomControl:false, preferCanvas:true});
+const wide = innerWidth >= 700;
+map.fitBounds([[45.2, 33.5], [50.6, 40.5]], wide ? {paddingBottomRight:[0, 0], paddingTopLeft:[440, 40]} : {paddingTopLeft:[0, 50], paddingBottomRight:[0, 230]});
+L.control.zoom({position:"topright"}).addTo(map);
+// Fond de secours intégré (fonctionne sans réseau) ; les tuiles en ligne s'affichent par-dessus si elles chargent.
+map.getContainer().style.background = "#cfe3f1";
+D.basemap.forEach(c => L.geoJSON(c.g, {style:{color:"#9aa5b4", weight:1, fillColor:"#f3f1ea", fillOpacity:1}, interactive:false}).addTo(map));
+[["Kyiv",50.45,30.52],["Kharkiv",49.99,36.23],["Dnipro",48.46,35.05],["Zaporizhzhia",47.84,35.14],["Donetsk",48.0,37.8],
+ ["Luhansk",48.57,39.3],["Odesa",46.48,30.73],["Kherson",46.64,32.62],["Mariupol",47.1,37.55],["Sevastopol",44.62,33.53],["Kramatorsk",48.74,37.58]]
+ .forEach(([n,la,lo]) => L.circleMarker([la,lo], {radius:2.5, color:"#555", weight:1, fillOpacity:1, interactive:false}).bindTooltip(n, {permanent:true, direction:"right", className:"city", offset:[4,0]}).addTo(map));
+L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+  maxZoom:12, subdomains:"abcd",
+  attribution:"&copy; OpenStreetMap contributors &copy; CARTO"
+}).addTo(map);
+
+let curLayer = null, cmpLayer = null;
+const evLayer = L.layerGroup().addTo(map);
+const typeColor = {"Mouvement du front":"#f9a825", "Revendication":"#8e24aa", "Analyse":"#00897b", "Frappe / attaque":"#d84315", "Frappe":"#d84315", "Politique / diplomatie":"#3949ab"};
+const WINDOW = 90; // un événement est visible 90 jours avant et après sa date
+
+const slider = document.getElementById("slider");
+const cmpSel = document.getElementById("cmpSel");
+slider.max = snaps.length - 1;
+slider.value = snaps.length - 1;
+snaps.forEach((s, i) => cmpSel.add(new Option(fmt(s.date), i)));
+cmpSel.value = 0;
+
+document.getElementById("srcline").textContent =
+  `${snaps[0].date.slice(0,4)} → ${snaps[snaps.length-1].date.slice(0,4)} · contours VIINA puis DeepState`;
+document.getElementById("foot").textContent =
+  "Contours simplifiés (~500 m), un instantané tous les 7 à 14 jours. Avant le 8 juillet 2024 : VIINA (zones contrôlées ou contestées, dérivées de la presse, par localité : précision grossière ; surfaces non comparables au centimètre avec DeepState). Ensuite : DeepState. Un événement s'affiche 3 mois avant et après sa date, avec une opacité décroissante : sa date exacte est dans la fiche.";
+
+function draw() {
+  const i = +slider.value, j = +cmpSel.value;
+  const s = snaps[i], c = snaps[j];
+  if (curLayer) map.removeLayer(curLayer);
+  if (cmpLayer) map.removeLayer(cmpLayer);
+  curLayer = L.geoJSON(s.geometry, {style:{color:css("--occ"), weight:1.2, fillColor:css("--occ"), fillOpacity:.28}, interactive:false}).addTo(map);
+  if (j !== i) cmpLayer = L.geoJSON(c.geometry, {style:{color:css("--cmp"), weight:1.6, dashArray:"5 4", fill:false}, interactive:false}).addTo(map);
+
+  document.getElementById("dateLabel").textContent = fmt(s.date);
+  document.getElementById("area").textContent = "≈ " + nf.format(s.area_km2) + " km²";
+  document.getElementById("srcBadge").textContent = s.source === "VIINA" ? "VIINA · approximatif" : "DeepState";
+  const d = s.area_km2 - c.area_km2, el = document.getElementById("delta");
+  document.getElementById("deltaWrap").style.display = j === i ? "none" : "";
+  el.textContent = (d > 0 ? "+" : d < 0 ? "−" : "") + nf.format(Math.abs(d)) + " km²";
+  el.className = "delta " + (d > 0 ? "up" : d < 0 ? "down" : "");
+  drawSpark(s.date);
+  drawEvents(s.date);
+}
+
+function drawSpark(date) {
+  const svg = document.getElementById("spark");
+  const vals = series.map(x => x.area_km2), sorted = [...vals].sort((p, q) => p - q);
+  const mn = sorted[Math.floor(sorted.length * .03)], mx = sorted[Math.floor(sorted.length * .97)], span = Math.max(mx - mn, 1);
+  const x = k => (k / (series.length - 1)) * 300, y = v => Math.min(30, Math.max(4, 30 - ((v - mn) / span) * 26));   // pics extrêmes écrêtés
+  const pts = series.map((p, k) => `${x(k).toFixed(1)},${y(p.area_km2).toFixed(1)}`).join(" ");
+  const k = Math.max(0, series.findIndex(p => p.date === date));
+  svg.innerHTML = `<polyline points="${pts}" fill="none" stroke="${css("--muted")}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` +
+    `<line x1="${x(k)}" x2="${x(k)}" y1="0" y2="34" stroke="${css("--occ")}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+}
+
+function rel(delta) {
+  if (delta === 0) return "le jour même";
+  const n = Math.abs(delta), u = n >= 60 ? Math.round(n / 30) + " mois" : n + " j";
+  return delta > 0 ? `il y a ${u}` : `dans ${u}`;
+}
+function popupHtml(e, delta) {
+  return `<div class="pop"><b>${esc(e.title)}</b>
+    <div class="m">${esc(fmt(e.date))} (${esc(rel(delta))}) · ${esc(e.place)} · ${esc(e.type)}</div>
+    <div class="m">Localisation : ${esc(e.precision)} <span class="badge">${esc(e.status)}</span></div>
+    ${e.note ? `<div class="m">${esc(e.note)}</div>` : ""}
+    <div style="margin-top:4px">Source : <a href="${esc(e.source_url)}" target="_blank" rel="noopener noreferrer">${esc(e.source_name)} ↗</a></div></div>`;
+}
+
+const markers = new Map();
+const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5);
+function drawEvents(cur) {
+  evLayer.clearLayers(); markers.clear();
+  const visible = events.map(e => ({e, delta: dayDiff(cur, e.date)})).filter(x => Math.abs(x.delta) <= WINDOW);
+  visible.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));   // les plus proches de la date au-dessus
+  visible.forEach(({e, delta}) => {
+    const k = Math.abs(delta) / WINDOW;                              // 0 = le jour même, 1 = au bord de la fenêtre
+    const m = L.circleMarker([e.lat, e.lon], {radius: 8 - 3 * k, weight: delta === 0 ? 3 : 2, color: "#1b1f24",
+      fillColor: typeColor[e.type] || "#f9a825", fillOpacity: 1 - .75 * k, opacity: 1 - .65 * k})
+      .bindPopup(popupHtml(e, delta), {maxWidth: 260}).addTo(evLayer);
+    markers.set(e.id, m);
+  });
+  document.getElementById("evBtn").textContent = `Événements (${visible.length})`;
+  renderList(visible.map(x => x.e));
+}
+
+function renderList(visible) {
+  const box = document.getElementById("evList");
+  const list = [...visible].sort((a, b) => b.date.localeCompare(a.date));
+  document.getElementById("sheetTitle").textContent = "Événements à ± 3 mois";
+  box.innerHTML = list.length ? list.map(e => `<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><br>
+    <small>${esc(fmtShort(e.date))} · ${esc(e.place)} · ${esc(e.source_name)}</small></div>`).join("")
+    : "<p>Aucun événement dans les 3 mois autour de cette date.</p>";
+  box.querySelectorAll(".ev").forEach(n => n.onclick = () => {
+    const e = events.find(x => x.id === n.dataset.id), m = markers.get(n.dataset.id);
+    document.getElementById("sheet").classList.remove("open");
+    map.flyTo([e.lat, e.lon], 9, {duration:.8});
+    if (m) setTimeout(() => m.openPopup(), 850);
+  });
+}
+
+// ---- Actualisation depuis la carte : récupère les jours manquants dans le dépôt DeepState (CORS ouvert) ----
+const RAW = "https://raw.githubusercontent.com/cyterat/deepstate-map-data/main/data/deepstatemap_data_";
+const E2 = 0.00669437999014, E1 = Math.sqrt(E2);
+const qOf = phi => { const x = Math.sin(phi); return (1 - E2) * (x / (1 - E2 * x * x) - Math.log((1 - E1 * x) / (1 + E1 * x)) / (2 * E1)); };
+const QP = qOf(Math.PI / 2);
+const authalic = phi => Math.asin(qOf(phi) / QP);   // latitude authalique : surfaces exactes sur l'ellipsoïde WGS84
+function ringKm2(r) {            // aire d'un anneau [lon,lat] (Chamberlain-Duquette sur la sphère authalique), en km²
+  const R = 6371.0072, rad = Math.PI / 180; let t = 0;
+  for (let i = 0; i < r.length - 1; i++) t += (r[i+1][0] - r[i][0]) * rad * (2 + Math.sin(authalic(r[i][1] * rad)) + Math.sin(authalic(r[i+1][1] * rad)));
+  return Math.abs(t * R * R / 2);
+}
+function geomKm2(g) {
+  return g.coordinates.reduce((sum, poly) => sum + poly.reduce((a, ring, k) => a + (k ? -1 : 1) * ringKm2(ring), 0), 0);
+}
+function mergeFeatures(fc) {     // ramène toutes les entités à un seul MultiPolygon
+  const coords = [];
+  fc.features.forEach(f => { if (f.geometry.type === "Polygon") coords.push(f.geometry.coordinates); else if (f.geometry.type === "MultiPolygon") coords.push(...f.geometry.coordinates); });
+  return {type:"MultiPolygon", coordinates: coords};
+}
+const addDays = (d, n) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+async function refresh() {
+  const btn = document.getElementById("refresh"), msg = document.getElementById("refreshMsg");
+  btn.disabled = true; msg.textContent = "Recherche de nouveaux jours…";
+  const today = new Date().toISOString().slice(0, 10);
+  let d = addDays(series[series.length - 1].date, 1), added = 0, failed = false;
+  try {
+    for (let n = 0; d <= today && n < 120; n++, d = addDays(d, 1)) {
+      const res = await fetch(RAW + d.replaceAll("-", "") + ".geojson");
+      if (res.status === 404) continue;                       // pas (encore) publié ce jour-là
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const geometry = mergeFeatures(await res.json());
+      const area = Math.round(geomKm2(geometry));
+      series.push({date: d, area_km2: area, source: "DeepState"});
+      snaps.push({date: d, source: "DeepState", area_km2: area, geometry});
+      cmpSel.add(new Option(fmt(d), snaps.length - 1));
+      added++; msg.textContent = `${added} jour(s) ajouté(s)…`;
+    }
+  } catch (e) { failed = true; console.warn(e); }
+  slider.max = snaps.length - 1;
+  if (added) { slider.value = snaps.length - 1; draw(); }
+  const last = series[series.length - 1].date;
+  msg.textContent = failed ? "Réseau indisponible ou bloqué (réessaie plus tard)."
+    : added ? `À jour au ${fmt(last)} (+${added} j).` : `Déjà à jour (dernière donnée : ${fmt(last)}).`;
+  btn.disabled = false;
+}
+document.getElementById("refresh").onclick = refresh;
+
+slider.oninput = draw;
+cmpSel.onchange = draw;
+document.getElementById("evBtn").onclick = () => document.getElementById("sheet").classList.add("open");
+document.getElementById("closeSheet").onclick = () => document.getElementById("sheet").classList.remove("open");
+
+let timer = null;
+const playBtn = document.getElementById("play");
+function stop() { clearInterval(timer); timer = null; playBtn.textContent = "▶"; }
+playBtn.onclick = () => {
+  if (timer) return stop();
+  if (+slider.value >= snaps.length - 1) slider.value = 0;
+  playBtn.textContent = "❚❚";
+  timer = setInterval(() => {
+    if (+slider.value >= snaps.length - 1) return stop();
+    slider.value = +slider.value + 1; draw();
+  }, 220);
+};
+
+function placeAttribution() {
+  const a = document.querySelector(".leaflet-bottom.leaflet-right");
+  if (a) a.style.bottom = innerWidth >= 700 ? "0" : document.getElementById("panel").offsetHeight + "px";
+}
+addEventListener("resize", placeAttribution);
+
+draw();
+placeAttribution();
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", draw);
+</script>
+</body>
+</html>
