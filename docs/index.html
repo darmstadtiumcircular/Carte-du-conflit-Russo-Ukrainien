@@ -111,17 +111,24 @@ map.fitBounds([[45.2, 33.5], [50.6, 40.5]], wide ? {paddingBottomRight:[0, 0], p
 L.control.zoom({position:"topright"}).addTo(map);
 // Fond de secours intégré (fonctionne sans réseau) ; les tuiles en ligne s'affichent par-dessus si elles chargent.
 map.getContainer().style.background = "#cfe3f1";
-(D.basemap || []).forEach(c => L.geoJSON(c.g, {style:{color:"#9aa5b4", weight:1, fillColor:"#f3f1ea", fillOpacity:1}, interactive:false}).addTo(map));
+const fallback = L.layerGroup().addTo(map);   // fond de secours : retiré dès que les vraies tuiles se chargent
+(D.basemap || []).forEach(c => L.geoJSON(c.g, {style:{color:"#9aa5b4", weight:1, fillColor:"#f3f1ea", fillOpacity:1}, interactive:false}).addTo(fallback));
 [["Kyiv",50.45,30.52],["Kharkiv",49.99,36.23],["Dnipro",48.46,35.05],["Zaporizhzhia",47.84,35.14],["Donetsk",48.0,37.8],
  ["Luhansk",48.57,39.3],["Odesa",46.48,30.73],["Kherson",46.64,32.62],["Mariupol",47.1,37.55],["Sevastopol",44.62,33.53],["Kramatorsk",48.74,37.58]]
- .forEach(([n,la,lo]) => L.circleMarker([la,lo], {radius:2.5, color:"#555", weight:1, fillOpacity:1, interactive:false}).bindTooltip(n, {permanent:true, direction:"right", className:"city", offset:[4,0]}).addTo(map));
-// Depuis le 25/09/2026, CARTO exige une clé pour ses tuiles raster. La clé vient de config.json (voir README).
-const CARTO_KEY = "";
+ .forEach(([n,la,lo]) => L.circleMarker([la,lo], {radius:2.5, color:"#555", weight:1, fillOpacity:1, interactive:false}).bindTooltip(n, {permanent:true, direction:"right", className:"city", offset:[4,0]}).addTo(fallback));
 map.attributionControl.addAttribution("Fond de secours : Natural Earth");
-if (CARTO_KEY) L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=" + encodeURIComponent(CARTO_KEY), {
-  maxZoom:12,
-  attribution:"&copy; OpenStreetMap contributors &copy; CARTO"
-}).addTo(map);
+// Depuis le 25/09/2026, CARTO exige une clé pour ses tuiles raster.
+// La clé est lue dans la page (si elle a été injectée à la construction) sinon dans config.json, à côté de la page.
+const CARTO_KEY = "";
+function addTiles(key) {
+  const t = L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=" + encodeURIComponent(key), {
+    maxZoom:12, attribution:"&copy; OpenStreetMap contributors &copy; CARTO"
+  }).addTo(map);
+  t.once("tileload", () => map.removeLayer(fallback));   // « tileload » = tuile réellement reçue
+}
+if (CARTO_KEY) addTiles(CARTO_KEY);
+else fetch("config.json", {cache:"no-store"}).then(r => r.ok ? r.json() : null)
+  .then(c => { if (c && c.carto_key) addTiles(c.carto_key); }).catch(() => {});
 
 let curLayer = null, cmpLayer = null;
 const evLayer = L.layerGroup().addTo(map);
@@ -138,7 +145,7 @@ cmpSel.value = 0;
 document.getElementById("srcline").textContent =
   `${snaps[0].date.slice(0,4)} → ${snaps[snaps.length-1].date.slice(0,4)} · contours VIINA puis DeepState`;
 document.getElementById("foot").textContent =
-  "Version de la page : 2026-12-12 19:13 UTC. Contours simplifiés (~500 m), un instantané tous les 7 à 14 jours. Avant le 8 juillet 2024 : VIINA (zones contrôlées ou contestées, dérivées de la presse, par localité : précision grossière ; surfaces non comparables au centimètre avec DeepState). Ensuite : DeepState. Un événement s'affiche 3 mois avant et après sa date, avec une opacité décroissante : sa date exacte est dans la fiche.";
+  "Version de la page : 2026-12-12 19:27 UTC. Contours simplifiés (~500 m), un instantané tous les 7 à 14 jours. Avant le 8 juillet 2024 : VIINA (zones contrôlées ou contestées, dérivées de la presse, par localité : précision grossière ; surfaces non comparables au centimètre avec DeepState). Ensuite : DeepState. Un événement s'affiche 3 mois avant et après sa date, avec une opacité décroissante : sa date exacte est dans la fiche.";
 
 function draw() {
   const i = +slider.value, j = +cmpSel.value;
