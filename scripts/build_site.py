@@ -8,12 +8,10 @@ import json, os, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
 front = json.loads((root / "data/frontline.json").read_text(encoding="utf-8"))
 events = json.loads((root / "data/events.json").read_text(encoding="utf-8"))["events"]
-gd = root / "data/events_gdelt.json"
-auto = json.loads(gd.read_text(encoding="utf-8")).get("events", []) if gd.exists() else []
 
 required = {"id", "date", "lat", "lon", "place", "title", "type", "precision", "status", "source_name", "source_url"}
 ids = set()
-for e in events + auto:
+for e in events:
     missing = required - e.keys()
     if missing:
         raise SystemExit(f"Événement {e.get('id')} : champs manquants {sorted(missing)}")
@@ -24,7 +22,7 @@ for e in events + auto:
     ids.add(e["id"])
 
 base = json.loads((root / "data/basemap.json").read_text(encoding="utf-8"))
-data = {"basemap": base, "snapshots": front["snapshots"], "series": front["series"], "events": events + auto}
+data = {"basemap": base, "snapshots": front["snapshots"], "series": front["series"], "events": events}
 payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
 # Clé CARTO : variable d'environnement CARTO_KEY, sinon config.json {"carto_key": "..."}
 cfg_path = root / "config.json"
@@ -43,4 +41,4 @@ out.write_text(html, encoding="utf-8")
 (root / "docs").mkdir(exist_ok=True)
 for extra in (root / "docs/index.html", root / "index.html"):
     extra.write_text(html, encoding="utf-8")
-print(f"{out} ({out.stat().st_size/1e6:.1f} Mo) : {len(data['snapshots'])} instantanés, {len(events)} événements + {len(auto)} automatiques")
+print(f"{out} ({out.stat().st_size/1e6:.1f} Mo) : {len(data['snapshots'])} instantanés, {len(events)} événements")

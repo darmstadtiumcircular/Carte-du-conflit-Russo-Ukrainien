@@ -13,7 +13,6 @@ import datetime, json, os, pathlib, subprocess, sys, tempfile
 root = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root / "scripts"))
 import build_data  # noqa: E402
-import gdelt_events  # noqa: E402
 
 REPO = "https://github.com/cyterat/deepstate-map-data.git"
 MAX_AGE_DAYS = 3
@@ -29,15 +28,6 @@ def main():
     age = (datetime.date.today() - datetime.date.fromisoformat(last)).days
     if age > MAX_AGE_DAYS:
         print(f"ATTENTION : la dernière donnée date du {last} ({age} jours). La source amont n'est plus à jour.", file=sys.stderr)
-
-    # Événements automatiques GDELT : une panne de GDELT ne doit jamais bloquer la mise à jour du front.
-    days = os.environ.get("GDELT_BACKFILL_DAYS", "").strip()
-    try:
-        gdelt_events.run(days=int(days) if days else None)
-    except SystemExit as e:
-        print("GDELT ignoré :", e, file=sys.stderr)
-    except Exception as e:  # noqa: BLE001
-        print("GDELT ignoré (erreur) :", repr(e), file=sys.stderr)
 
     subprocess.run([sys.executable, str(root / "scripts/build_site.py")], check=True)
 

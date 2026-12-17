@@ -12,7 +12,6 @@ courbe de surface, et événements localisés avec leur source cliquable.
 | `data/frontline.json` | Contours de la zone occupée (VIINA puis DeepState, tous les 7-14 jours) + surface quotidienne. |
 | `data/events.json` | Événements : date, lieu (lat/lon), titre, type, précision, statut, **source obligatoire**. |
 | `scripts/update.py` | Récupère l'historique à jour, régénère données et page. |
-| `scripts/gdelt_events.py` | Détection automatique d'événements via GDELT → `data/events_gdelt.json`. |
 | `scripts/add_event.py` | Ajoute un événement (refuse s'il n'a pas de source). |
 | `scripts/build_site.py` | Valide les événements et assemble `dist/carte.html`. |
 | `.github/workflows/update.yml` | Mise à jour quotidienne automatique. |
@@ -36,29 +35,17 @@ python3 scripts/add_event.py --date 2026-03-02 --lat 48.73 --lon 37.58 --place K
 python3 scripts/build_site.py
 ```
 
-## Événements automatiques (GDELT)
+## Ajouter des événements depuis la carte
 
-`scripts/gdelt_events.py` lit les fichiers « Events » de GDELT 2.0 (toutes les 15 min, gratuit, sans clé) et garde les combats
-et attaques (codes CAMEO 18/19/20) situés dans une ville d'Ukraine ou de Russie, avec un acteur UKR/RUS, au moins 4 sources
-et 8 mentions. Résultat : `data/events_gdelt.json`. Le workflow quotidien l'exécute ; une panne de GDELT ne bloque pas le front.
+Boutons **＋ Événement** et **✨ Recherche IA** du panneau.
 
-**Limite de fond** : GDELT place l'événement sur un lieu *cité dans l'article*, pas forcément là où l'action a eu lieu.
-Garde-fous appliqués :
-- homonymes mal géocodés écartés (une grande ville située à plus de 30 km de sa vraie position) ;
-- combats à moins de 80 km de la ligne de front du jour ; lieux russes à moins de 250 km du front ;
-- une source qui cite plusieurs lieux : un seul est gardé (le mieux noté) et c'est signalé dans la fiche ;
-- doublons : même histoire reprise par plusieurs médias, ou événements à moins de 15 km à ±1 jour, fusionnés ; 5 meilleurs par jour.
+- **Formulaire** : date, type, titre, lieu, coordonnées (ou « Choisir sur la carte »), **source obligatoire** (nom + lien http/https). L'ajout s'affiche tout de suite (contour pointillé) et reste dans le navigateur de l'appareil.
+- **Recherche IA** : une page web ne peut pas appeler Claude seule. Le bouton prépare une demande complète (période, nombre, thème + liste des événements déjà présents pour éviter les doublons). On la copie (ou « Ouvrir Claude », lien non garanti), on la colle dans Claude, puis on colle la réponse JSON dans la zone « Importer » : validation (source obligatoire, coordonnées plausibles, doublons ignorés).
+- **Rendre définitif** : onglet « Mes ajouts » → copier le JSON → l'insérer dans `data/events.json` sur GitHub (le lien est fourni) → la carte se reconstruit seule. Optionnel : `"github_repo": "utilisateur/depot"` dans `config.json`.
 
-Sur la carte : masqués par défaut (case « Auto (GDELT) »), marqueurs gris pointillés, statut « automatique, non vérifié ».
-La fiche indique la distance estimée au front. Titre et position sont générés automatiquement et restent approximatifs.
+La légende explique la couleur par type (jaune = mouvement du front, violet = revendication, vert = analyse, rouge = frappe/attaque, bleu = politique/diplomatie).
 
-- Rattrapage / recalcul : Actions > « Mise à jour de la carte » > Run workflow > `gdelt_days` (7 par défaut, 30 max conseillé).
-  Un recalcul remplace les événements automatiques de la période.
-- Réglage : `python3 scripts/gdelt_events.py --dry-run --days 2 --min-sources 4 --min-mentions 8 --per-day 5` ; le journal
-  indique le nombre d'événements écartés par motif.
-- Pas d'historique avant le premier lancement. Citer : « GDELT Project » (gdeltproject.org).
-- Vérifié sur des données synthétiques au format officiel (61 colonnes) et sur des cas réels de ce dépôt ; pas testé sur les
-  serveurs GDELT depuis l'environnement de création (accès bloqué).
+GDELT a été retiré (géolocalisation non fiable).
 
 ## Clé CARTO (fond de carte)
 

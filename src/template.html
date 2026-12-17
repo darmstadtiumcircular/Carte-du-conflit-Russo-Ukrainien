@@ -40,6 +40,25 @@ summary{cursor:pointer}
 .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
 .sw{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 6px;max-width:100%}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0}
+.lg span{display:inline-flex;align-items:center;gap:5px;font-size:12px}
+.lg i{width:11px;height:11px;border-radius:50%;border:2px solid #1b1f24;display:inline-block}
+.lg i.loc{border-style:dashed}
+#tools{position:absolute;z-index:1200;left:0;right:0;bottom:0;top:8%;background:var(--bg);border-radius:16px 16px 0 0;
+  border-top:1px solid var(--line);padding:14px;overflow:auto;display:none;max-width:640px;margin:0 auto}
+#tools.open{display:block}
+#tools.hide{visibility:hidden}
+#tools h2{margin:0 0 8px;font-size:16px}
+.tabs{display:flex;gap:6px;margin:8px 0}
+.tabs button{flex:1}
+.tabs button.on{background:var(--accent,#1a73e8);color:#fff}
+#tools label{display:block;font-size:12px;color:var(--muted);margin-top:8px}
+#tools input,#tools select,#tools textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:6px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
+#tools textarea{min-height:110px;font-family:ui-monospace,monospace;font-size:12px}
+#tools .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tools .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#tools .note{font-size:12px;color:var(--muted);margin:6px 0}
+#tools .okm{font-size:12px;margin-top:6px}
 .foot{margin-top:8px;font-size:11px;color:var(--muted)}
 #sheet{position:absolute;z-index:600;left:0;right:0;bottom:0;top:30%;background:var(--bg);border-radius:16px 16px 0 0;
   border-top:1px solid var(--line);padding:14px;overflow:auto;display:none;max-width:640px;margin:0 auto}
@@ -53,7 +72,7 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
 .pop b{display:block;margin-bottom:2px}
 .pop .m{color:#5f6b7a;font-size:12px}
 .pop a{color:#1565c0}
-@media (min-width:700px){ #panel{left:16px;right:auto;bottom:16px;width:420px;border-radius:16px;border:1px solid var(--line)} #sheet{left:auto;right:16px;top:70px;bottom:16px;width:380px;border-radius:16px;border:1px solid var(--line)} }
+@media (min-width:700px){ #tools{left:auto;right:16px;top:70px;bottom:16px;width:420px;border-radius:16px;border:1px solid var(--line)} #panel{left:16px;right:auto;bottom:16px;width:420px;border-radius:16px;border:1px solid var(--line)} #sheet{left:auto;right:16px;top:70px;bottom:16px;width:380px;border-radius:16px;border:1px solid var(--line)} }
 </style>
 </head>
 <body>
@@ -76,17 +95,65 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
   <div class="stats" style="margin-top:6px">
     <button id="refresh" title="Télécharge les nouveaux jours depuis le dépôt DeepState">↻ Actualiser</button>
     <span id="refreshMsg"></span>
-    <label id="autoWrap" style="display:none"><input type="checkbox" id="autoEv"> Auto (GDELT) <span id="autoCount"></span></label>
+    <button id="addBtn" title="Ajouter un événement à la main">＋ Événement</button>
+    <button id="aiBtn" title="Préparer une recherche d'événements par IA">✨ Recherche IA</button>
   </div>
   <details>
     <summary>Légende et notes</summary>
     <div class="legend">
       <span><i class="sw" style="background:var(--occ);opacity:.55"></i>Zone occupée (DeepState)</span>
       <span><i class="sw" style="border:2px dashed var(--cmp);height:0;width:16px"></i>Contour à la date comparée</span>
-      <span><i class="sw" style="background:#f9a825;border-radius:50%;width:10px"></i>Événement sourcé</span>
     </div>
+    <div class="legend" style="margin-bottom:0"><b>Événements (couleur = type)</b></div>
+    <div class="lg" id="lgTypes"></div>
+    <div class="foot" style="margin-top:0">Plus un point est grand et opaque, plus sa date est proche de celle affichée (jusqu'à 3 mois d'écart) ; contour épais = même jour. Contour <b>pointillé</b> = événement ajouté localement sur cet appareil, pas encore dans le dépôt.</div>
     <div class="foot" id="foot"></div>
   </details>
+</div>
+
+<div id="tools" role="dialog" aria-label="Ajouter ou rechercher des événements">
+  <div class="row"><h2 style="flex:1">Événements</h2><button id="closeTools">Fermer</button></div>
+  <div class="tabs"><button id="tAdd" class="on">Ajouter</button><button id="tAi">Recherche IA</button><button id="tMine">Mes ajouts</button></div>
+
+  <div id="pAdd">
+    <form id="evForm" autocomplete="off">
+      <div class="two"><div><label>Date *<input type="date" id="fDate" required></label></div>
+        <div><label>Type *<select id="fType"></select></label></div></div>
+      <label>Titre * (court, factuel)<input id="fTitle" required maxlength="160"></label>
+      <label>Lieu * (ville, secteur)<input id="fPlace" required maxlength="80"></label>
+      <div class="two"><div><label>Latitude *<input id="fLat" inputmode="decimal" required placeholder="48.59"></label></div>
+        <div><label>Longitude *<input id="fLon" inputmode="decimal" required placeholder="37.99"></label></div></div>
+      <div class="acts" style="margin-top:6px"><button type="button" id="pick">📍 Choisir sur la carte</button></div>
+      <label>Précision de la localisation<select id="fPrec"><option>Ville / localité</option><option>Secteur approximatif</option><option>Position exacte</option><option>Région</option></select></label>
+      <div class="two"><div><label>Nom de la source *<input id="fSrcN" required placeholder="ex. ISW, Reuters"></label></div>
+        <div><label>Lien de la source *<input id="fSrcU" type="url" required placeholder="https://…"></label></div></div>
+      <label>Note (facultatif)<input id="fNote" maxlength="300"></label>
+      <div class="acts"><button class="primary" type="submit">Ajouter à la carte</button></div>
+      <div class="okm" id="fMsg"></div>
+    </form>
+  </div>
+
+  <div id="pAi" style="display:none">
+    <p class="note">Une page web ne peut pas interroger Claude toute seule. Ce raccourci prépare une demande complète (avec la liste des événements déjà présents, pour éviter les doublons) : tu la colles dans Claude, puis tu importes sa réponse ci-dessous.</p>
+    <div class="two"><div><label>Du<input type="date" id="aFrom"></label></div><div><label>Au<input type="date" id="aTo"></label></div></div>
+    <div class="two"><div><label>Nombre d'événements<input type="number" id="aN" min="3" max="30" value="10"></label></div>
+      <div><label>Thème (facultatif)<input id="aFocus" placeholder="ex. secteur de Pokrovsk"></label></div></div>
+    <div class="acts"><button class="primary" id="aCopy">1. Copier la demande</button>
+      <a id="aOpen" target="_blank" rel="noopener noreferrer"><button type="button">Ouvrir Claude ↗</button></a></div>
+    <div class="note" id="aMsg"></div>
+    <label>2. Colle ici la réponse de Claude (JSON)<textarea id="aIn" placeholder='[{"date":"2025-03-01", …}]'></textarea></label>
+    <div class="acts"><button class="primary" id="aImport">Importer</button></div>
+    <div class="okm" id="aImpMsg"></div>
+  </div>
+
+  <div id="pMine" style="display:none">
+    <p class="note" id="mineInfo"></p>
+    <label>JSON à ajouter à <code>data/events.json</code> (dans la liste « events »)<textarea id="mOut" readonly></textarea></label>
+    <div class="acts"><button class="primary" id="mCopy">Copier le JSON</button>
+      <a id="mGh" target="_blank" rel="noopener noreferrer"><button type="button">Ouvrir events.json sur GitHub ↗</button></a>
+      <button id="mClear">Vider mes ajouts</button></div>
+    <div class="okm" id="mMsg"></div>
+  </div>
 </div>
 
 <div id="sheet" role="dialog" aria-label="Liste des événements">
@@ -99,7 +166,7 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
 <script>
 addEventListener("error", e => { const b = document.getElementById("err"); b.style.display = "block"; b.textContent = "Erreur de la page : " + (e.message || "inconnue") + " (ligne " + (e.lineno || "?") + ")"; });
 const D = /*__DATA__*/null;
-const snaps = D.snapshots, series = D.series, events = D.events;
+const snaps = D.snapshots, series = D.series; let events = D.events;
 const fmt = d => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", {day:"numeric", month:"long", year:"numeric"});
 const fmtShort = d => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", {day:"numeric", month:"short", year:"2-digit"});
 const nf = new Intl.NumberFormat("fr-FR");
@@ -133,8 +200,7 @@ else fetch("config.json", {cache:"no-store"}).then(r => r.ok ? r.json() : null)
 
 let curLayer = null, cmpLayer = null;
 const evLayer = L.layerGroup().addTo(map);
-const typeColor = {"Mouvement du front":"#f9a825", "Revendication":"#8e24aa", "Analyse":"#00897b", "Frappe / attaque":"#d84315", "Frappe":"#d84315", "Politique / diplomatie":"#3949ab", "Auto (GDELT)":"#9e9e9e"};
-let showAuto = false;                 // événements détectés automatiquement : masqués par défaut (bruités)
+const typeColor = {"Mouvement du front":"#f9a825", "Revendication":"#8e24aa", "Analyse":"#00897b", "Frappe / attaque":"#d84315", "Frappe":"#d84315", "Politique / diplomatie":"#3949ab"};
 const WINDOW = 90; // un événement est visible 90 jours avant et après sa date
 
 const slider = document.getElementById("slider");
@@ -196,13 +262,11 @@ const markers = new Map();
 const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5);
 function drawEvents(cur) {
   evLayer.clearLayers(); markers.clear();
-  const visible = events.map(e => ({e, delta: dayDiff(cur, e.date)})).filter(x => Math.abs(x.delta) <= WINDOW && (!x.e.auto || showAuto));
+  const visible = events.map(e => ({e, delta: dayDiff(cur, e.date)})).filter(x => Math.abs(x.delta) <= WINDOW);
   visible.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));   // les plus proches de la date au-dessus
   visible.forEach(({e, delta}) => {
     const k = Math.abs(delta) / WINDOW;                              // 0 = le jour même, 1 = au bord de la fenêtre
-    const m = L.circleMarker([e.lat, e.lon], e.auto
-      ? {radius: 6 - 2 * k, weight: 1.5, color: "#616161", dashArray: "2 2", fillColor: "#9e9e9e", fillOpacity: .25 * (1 - k) + .1, opacity: 1 - .6 * k}
-      : {radius: 8 - 3 * k, weight: delta === 0 ? 3 : 2, color: "#1b1f24",
+    const m = L.circleMarker([e.lat, e.lon], {radius: 8 - 3 * k, weight: delta === 0 ? 3 : 2, color: "#1b1f24", dashArray: e.local ? "3 3" : null,
       fillColor: typeColor[e.type] || "#f9a825", fillOpacity: 1 - .75 * k, opacity: 1 - .65 * k})
       .bindPopup(popupHtml(e, delta), {maxWidth: 260}).addTo(evLayer);
     markers.set(e.id, m);
@@ -216,7 +280,7 @@ function renderList(visible) {
   const list = [...visible].sort((a, b) => b.date.localeCompare(a.date));
   document.getElementById("sheetTitle").textContent = "Événements à ± 3 mois";
   box.innerHTML = list.length ? list.map(e => `<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><br>
-    <small>${esc(fmtShort(e.date))} · ${esc(e.place)} · ${esc(e.source_name)}${e.auto ? " · auto" : ""}</small></div>`).join("")
+    <small>${esc(fmtShort(e.date))} · ${esc(e.place)} · ${esc(e.source_name)}${e.local ? " · ajouté localement" : ""}</small></div>`).join("")
     : "<p>Aucun événement dans les 3 mois autour de cette date.</p>";
   box.querySelectorAll(".ev").forEach(n => n.onclick = () => {
     const e = events.find(x => x.id === n.dataset.id), m = markers.get(n.dataset.id);
@@ -273,13 +337,148 @@ async function refresh() {
 }
 document.getElementById("refresh").onclick = refresh;
 
-const nAuto = events.filter(e => e.auto).length;
-if (nAuto) {
-  document.getElementById("autoWrap").style.display = "";
-  document.getElementById("autoCount").textContent = `(${nAuto})`;
-  document.getElementById("autoEv").onchange = ev => { showAuto = ev.target.checked; draw(); };
-  document.getElementById("foot").textContent += " Événements « auto » : détectés par le projet GDELT (gdeltproject.org), position et titre générés automatiquement, non vérifiés.";
+// ---------- Ajout manuel, recherche IA, import / export ----------
+const LS_KEY = "carte_local_events_v1";
+const TYPES = ["Mouvement du front", "Frappe / attaque", "Revendication", "Politique / diplomatie", "Analyse"];
+const baseEvents = D.events;
+const lsGet = () => { try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); } catch (e) { return []; } };
+const lsSet = v => { try { localStorage.setItem(LS_KEY, JSON.stringify(v)); return true; } catch (e) { return false; } };
+let localEvents = lsGet().filter(e => e && e.id && e.date && isFinite(e.lat) && isFinite(e.lon));
+const rebuildEvents = () => { events = [...baseEvents, ...localEvents.map(e => ({...e, local: true}))]; };
+rebuildEvents();
+
+const $ = id => document.getElementById(id);
+const okUrl = u => { try { return /^https?:$/.test(new URL(u).protocol); } catch (e) { return false; } };
+const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + "T12:00:00"));
+const kmBetween = (a, b) => { const r = Math.PI / 180, dx = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) * r / 2), dy = (b.lat - a.lat) * r; return 6371 * Math.hypot(dx, dy); };
+const slug = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+function isDup(n) {
+  return events.some(e => e.id === n.id || e.source_url === n.source_url ||
+    (Math.abs(dayDiff(e.date, n.date)) <= 3 && kmBetween(e, n) < 25 && e.type === n.type));
 }
+function checkEvent(o) {              // renvoie {ev} ou {err}
+  const lat = parseFloat(String(o.lat).replace(",", ".")), lon = parseFloat(String(o.lon).replace(",", "."));
+  const t = k => String(o[k] ?? "").trim();
+  if (!okDate(t("date"))) return {err: "date invalide (AAAA-MM-JJ)"};
+  if (!isFinite(lat) || !isFinite(lon) || lat < 43 || lat > 56 || lon < 21 || lon > 46) return {err: "coordonnées hors zone Ukraine / Russie occidentale"};
+  if (!t("title") || !t("place")) return {err: "titre ou lieu manquant"};
+  if (!okUrl(t("source_url")) || !t("source_name")) return {err: "source (nom + lien http/https) obligatoire"};
+  const type = TYPES.includes(t("type")) ? t("type") : (t("type") === "Frappe" ? "Frappe / attaque" : null);
+  if (!type) return {err: "type inconnu (" + t("type") + ")"};
+  const id = t("id") || `${t("date")}-${slug(t("place"))}-${slug(t("title")).slice(0, 20)}`;
+  return {ev: {id, date: t("date"), lat: +lat.toFixed(4), lon: +lon.toFixed(4), place: t("place"), title: t("title"), type,
+    precision: t("precision") || "Ville / localité", status: t("status") || "ajout manuel - à vérifier",
+    source_name: t("source_name"), source_url: t("source_url"), note: t("note")}};
+}
+function addLocal(list) {
+  let added = 0, dup = 0; const errs = [];
+  list.forEach((o, i) => {
+    const r = checkEvent(o);
+    if (r.err) return errs.push(`#${i + 1} : ${r.err}`);
+    if (isDup(r.ev)) return dup++;
+    localEvents.push(r.ev); rebuildEvents(); added++;
+  });
+  const saved = lsSet(localEvents);
+  refreshLegend(); renderMine(); draw();
+  return {added, dup, errs, saved};
+}
+const summ = r => `${r.added} ajouté(s), ${r.dup} doublon(s) ignoré(s)` + (r.errs.length ? `, ${r.errs.length} refusé(s) : ` + r.errs.slice(0, 4).join(" ; ") : "") + (r.saved ? "" : " — stockage du navigateur indisponible : copie le JSON dans « Mes ajouts »") + ".";
+
+// légende des types (avec effectifs)
+function refreshLegend() {
+  const n = {}; events.forEach(e => { const t = e.type === "Frappe" ? "Frappe / attaque" : e.type; n[t] = (n[t] || 0) + 1; });
+  const rows = Object.keys(typeColor).filter(t => t !== "Frappe" && n[t]).map(t =>
+    `<span><i style="background:${typeColor[t]}"></i>${esc(t)} (${n[t]})</span>`);
+  if (localEvents.length) rows.push(`<span><i class="loc" style="background:transparent"></i>Ajout local (${localEvents.length})</span>`);
+  $("lgTypes").innerHTML = rows.join("");
+}
+
+// dialogue
+const tabs = {tAdd: "pAdd", tAi: "pAi", tMine: "pMine"};
+function showTab(t) { Object.entries(tabs).forEach(([b, p]) => { $(b).classList.toggle("on", b === t); $(p).style.display = b === t ? "" : "none"; }); if (t === "tAi") buildPrompt(); if (t === "tMine") renderMine(); }
+Object.keys(tabs).forEach(b => $(b).onclick = () => showTab(b));
+const openTools = t => { $("tools").classList.add("open"); $("tools").classList.remove("hide"); showTab(t); };
+$("addBtn").onclick = () => openTools("tAdd");
+$("aiBtn").onclick = () => openTools("tAi");
+$("closeTools").onclick = () => $("tools").classList.remove("open");
+$("fType").innerHTML = TYPES.map(t => `<option>${esc(t)}</option>`).join("");
+$("fDate").value = snaps[snaps.length - 1].date;
+
+// choisir un point sur la carte
+let picking = false;
+$("pick").onclick = () => { picking = true; $("tools").classList.add("hide"); $("map").style.cursor = "crosshair"; };
+map.on("click", ev => {
+  if (!picking) return; picking = false; $("map").style.cursor = "";
+  $("fLat").value = ev.latlng.lat.toFixed(4); $("fLon").value = ev.latlng.lng.toFixed(4);
+  $("tools").classList.remove("hide");
+});
+
+$("evForm").onsubmit = ev => {
+  ev.preventDefault();
+  const o = {date: $("fDate").value, type: $("fType").value, title: $("fTitle").value, place: $("fPlace").value, lat: $("fLat").value, lon: $("fLon").value,
+    precision: $("fPrec").value, source_name: $("fSrcN").value, source_url: $("fSrcU").value, note: $("fNote").value};
+  const r = addLocal([o]);
+  $("fMsg").textContent = r.added ? "Ajouté. Pour le garder durablement : onglet « Mes ajouts » → copier le JSON dans data/events.json." : (r.dup ? "Un événement très proche existe déjà (même source, ou même type à moins de 25 km et 3 jours)." : "Refusé : " + r.errs.join(" ; "));
+  if (r.added) { ["fTitle", "fPlace", "fLat", "fLon", "fSrcN", "fSrcU", "fNote"].forEach(i => $(i).value = ""); const e = localEvents[localEvents.length - 1]; slider.value = snaps.reduce((b, s, i) => Math.abs(dayDiff(s.date, e.date)) < Math.abs(dayDiff(snaps[b].date, e.date)) ? i : b, 0); draw(); }
+};
+
+// demande IA
+const iso = d => d.toISOString().slice(0, 10);
+(() => { const last = new Date(snaps[snaps.length - 1].date + "T12:00:00"), from = new Date(last); from.setDate(from.getDate() - 60); $("aFrom").value = iso(from); $("aTo").value = iso(last); })();
+function buildPrompt() {
+  const list = [...events].sort((a, b) => a.date.localeCompare(b.date)).map(e => `${e.date} | ${e.place} | ${e.title.slice(0, 80)}`);
+  let txt = list.join("\n"); if (txt.length > 9000) txt = txt.slice(-9000);
+  const f = $("aFocus").value.trim();
+  const p = `Tu m'aides à compléter une carte de la guerre en Ukraine. Cherche sur le web (sources récentes et vérifiables) ${$("aN").value || 10} événements datés entre le ${$("aFrom").value} et le ${$("aTo").value}${f ? ", en priorité : " + f : ""}.
+
+Règles :
+- Uniquement des événements que tu as réellement trouvés dans une source que tu as consultée ; n'invente ni lien, ni date, ni coordonnées. Si tu n'es pas sûr, ne l'inclus pas.
+- Un lien (source_url) précis vers l'article ou la page, http(s). Sources neutres/factuelles de préférence (ISW, Reuters, AP, AFP, Le Monde, Kyiv Independent, DeepState, ministères) ; attribue les revendications à leur auteur.
+- Coordonnées lat/lon du lieu de l'action (ville ou secteur), pas de la capitale mentionnée dans l'article.
+- NE répète PAS les événements déjà sur la carte (liste ci-dessous) : évite les mêmes faits, même avec une autre source.
+- Type parmi : ${TYPES.join(" ; ")}.
+- Réponds uniquement par un tableau JSON, sans texte autour, au format :
+[{"date":"AAAA-MM-JJ","lat":48.59,"lon":37.99,"place":"Lieu","title":"Titre factuel court en français","type":"Mouvement du front","precision":"Ville / localité","status":"source consultée","source_name":"Nom du média","source_url":"https://…","note":"précision utile (facultatif)"}]
+
+Événements déjà présents (date | lieu | titre) :
+${txt}`;
+  $("aCopy").dataset.p = p;
+  $("aOpen").href = "https://claude.ai/new?q=" + encodeURIComponent(p.slice(0, 7000));
+  return p;
+}
+["aFrom", "aTo", "aN", "aFocus"].forEach(i => $(i).oninput = buildPrompt);
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) {} ta.remove(); return ok;
+}
+$("aCopy").onclick = async () => {
+  const ok = await copyText(buildPrompt());
+  $("aMsg").textContent = ok ? "Demande copiée : colle-la dans une conversation Claude (avec recherche web), puis colle la réponse ci-dessous." : "Copie impossible : sélectionne le texte manuellement.";
+};
+$("aOpen").onclick = () => { copyText(buildPrompt()); $("aMsg").textContent = "Demande aussi copiée dans le presse-papiers : si Claude s'ouvre sans texte, colle-la."; };
+$("aImport").onclick = () => {
+  const t = $("aIn").value; let arr;
+  try { const m = t.match(/\[[\s\S]*\]|\{[\s\S]*\}/); const j = JSON.parse(m ? m[0] : t); arr = Array.isArray(j) ? j : (j.events || [j]); }
+  catch (e) { $("aImpMsg").textContent = "JSON illisible : colle uniquement le tableau renvoyé par Claude."; return; }
+  const r = addLocal(arr); $("aImpMsg").textContent = summ(r) + (r.added ? " Vérifie les sources, puis exporte via « Mes ajouts »." : "");
+  if (r.added) $("aIn").value = "";
+};
+
+// export
+const GH = "darmstadtiumcircular/Carte-du-conflit-Russo-Ukrainien";
+let REPO = GH; fetch("config.json", {cache: "no-store"}).then(r => r.ok ? r.json() : null).then(c => { if (c && c.github_repo) { REPO = c.github_repo; renderMine(); } }).catch(() => {});
+function renderMine() {
+  const out = localEvents.map(e => JSON.stringify(e, null, 2).replace(/^/gm, "    ")).join(",\n");
+  $("mOut").value = out;
+  $("mineInfo").textContent = localEvents.length
+    ? `${localEvents.length} événement(s) ajouté(s) sur cet appareil (visibles ici seulement). Pour les rendre définitifs : copie le JSON, ouvre data/events.json sur GitHub (crayon), colle-le dans la liste « events » (sans oublier la virgule avec l'événement précédent), puis « Commit » : la carte se reconstruit seule.`
+    : "Aucun ajout local pour l'instant.";
+  $("mGh").href = `https://github.com/${REPO}/edit/main/data/events.json`;
+}
+$("mCopy").onclick = async () => { $("mMsg").textContent = (await copyText($("mOut").value)) ? "JSON copié." : "Copie impossible."; };
+$("mClear").onclick = () => { if (!localEvents.length || !confirm("Supprimer les ajouts locaux de cet appareil ?")) return; localEvents = []; lsSet([]); rebuildEvents(); refreshLegend(); renderMine(); draw(); };
+refreshLegend();
 
 slider.oninput = draw;
 cmpSel.onchange = draw;
@@ -304,6 +503,7 @@ function placeAttribution() {
   if (a) a.style.bottom = innerWidth >= 700 ? "0" : document.getElementById("panel").offsetHeight + "px";
 }
 addEventListener("resize", placeAttribution);
+document.querySelector("details").addEventListener("toggle", placeAttribution);
 
 draw();
 placeAttribution();
