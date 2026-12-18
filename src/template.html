@@ -153,6 +153,9 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
       <a id="mGh" target="_blank" rel="noopener noreferrer"><button type="button">Ouvrir events.json sur GitHub ↗</button></a>
       <button id="mClear">Vider mes ajouts</button></div>
     <div class="okm" id="mMsg"></div>
+    <div id="hidBox" style="display:none"><h2 style="margin-top:14px">Événements masqués</h2>
+      <p class="note">Masqués sur cet appareil seulement. Pour les supprimer définitivement, retire-les de <code>data/events.json</code> sur GitHub (cherche l'identifiant).</p>
+      <div id="hidList"></div><div class="acts"><button id="hidCopy">Copier les identifiants</button><button id="hidRestore">Tout restaurer</button></div></div>
   </div>
 </div>
 
@@ -255,7 +258,8 @@ function popupHtml(e, delta) {
     <div class="m">${esc(fmt(e.date))} (${esc(rel(delta))}) · ${esc(e.place)} · ${esc(e.type)}</div>
     <div class="m">Localisation : ${esc(e.precision)} <span class="badge">${esc(e.status)}</span></div>
     ${e.note ? `<div class="m">${esc(e.note)}</div>` : ""}
-    <div style="margin-top:4px">Source : <a href="${esc(e.source_url)}" target="_blank" rel="noopener noreferrer">${esc(e.source_name)} ↗</a></div></div>`;
+    <div style="margin-top:4px">Source : <a href="${esc(e.source_url)}" target="_blank" rel="noopener noreferrer">${esc(e.source_name)} ↗</a></div>
+    <div style="margin-top:6px"><button class="delev" data-id="${esc(e.id)}">🗑 ${e.local ? "Supprimer" : "Masquer"}</button></div></div>`;
 }
 
 const markers = new Map();
@@ -344,7 +348,10 @@ const baseEvents = D.events;
 const lsGet = () => { try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); } catch (e) { return []; } };
 const lsSet = v => { try { localStorage.setItem(LS_KEY, JSON.stringify(v)); return true; } catch (e) { return false; } };
 let localEvents = lsGet().filter(e => e && e.id && e.date && isFinite(e.lat) && isFinite(e.lon));
-const rebuildEvents = () => { events = [...baseEvents, ...localEvents.map(e => ({...e, local: true}))]; };
+const HID_KEY = "carte_hidden_v1";
+let hidden = []; try { hidden = JSON.parse(localStorage.getItem(HID_KEY) || "[]"); } catch (e) {}
+const saveHidden = () => { try { localStorage.setItem(HID_KEY, JSON.stringify(hidden)); } catch (e) {} };
+const rebuildEvents = () => { events = [...baseEvents.filter(e => !hidden.includes(e.id)), ...localEvents.map(e => ({...e, local: true}))]; };
 rebuildEvents();
 
 const $ = id => document.getElementById(id);
@@ -360,7 +367,7 @@ function checkEvent(o) {              // renvoie {ev} ou {err}
   const lat = parseFloat(String(o.lat).replace(",", ".")), lon = parseFloat(String(o.lon).replace(",", "."));
   const t = k => String(o[k] ?? "").trim();
   if (!okDate(t("date"))) return {err: "date invalide (AAAA-MM-JJ)"};
-  if (!isFinite(lat) || !isFinite(lon) || lat < 43 || lat > 56 || lon < 21 || lon > 46) return {err: "coordonnées hors zone Ukraine / Russie occidentale"};
+  if (!isFinite(lat) || !isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return {err: "coordonnées invalides"};
   if (!t("title") || !t("place")) return {err: "titre ou lieu manquant"};
   if (!okUrl(t("source_url")) || !t("source_name")) return {err: "source (nom + lien http/https) obligatoire"};
   const type = TYPES.includes(t("type")) ? t("type") : (t("type") === "Frappe" ? "Frappe / attaque" : null);
@@ -385,6 +392,15 @@ function addLocal(list) {
 const summ = r => `${r.added} ajouté(s), ${r.dup} doublon(s) ignoré(s)` + (r.errs.length ? `, ${r.errs.length} refusé(s) : ` + r.errs.slice(0, 4).join(" ; ") : "") + (r.saved ? "" : " — stockage du navigateur indisponible : copie le JSON dans « Mes ajouts »") + ".";
 
 // légende des types (avec effectifs)
+map.on("popupopen", ev => {
+  const b = ev.popup.getElement()?.querySelector(".delev"); if (!b) return;
+  b.onclick = () => {
+    const id = b.dataset.id, loc = localEvents.some(e => e.id === id);
+    if (!confirm(loc ? "Supprimer cet événement ajouté localement ?" : "Masquer cet événement sur cet appareil ?\n(Pour le supprimer pour tout le monde : onglet « Mes ajouts » → retrait dans data/events.json.)")) return;
+    if (loc) { localEvents = localEvents.filter(e => e.id !== id); lsSet(localEvents); } else { hidden.push(id); saveHidden(); }
+    map.closePopup(); rebuildEvents(); refreshLegend(); renderMine(); draw();
+  };
+});
 function refreshLegend() {
   const n = {}; events.forEach(e => { const t = e.type === "Frappe" ? "Frappe / attaque" : e.type; n[t] = (n[t] || 0) + 1; });
   const rows = Object.keys(typeColor).filter(t => t !== "Frappe" && n[t]).map(t =>
@@ -429,12 +445,12 @@ function buildPrompt() {
   const list = [...events].sort((a, b) => a.date.localeCompare(b.date)).map(e => `${e.date} | ${e.place} | ${e.title.slice(0, 80)}`);
   let txt = list.join("\n"); if (txt.length > 9000) txt = txt.slice(-9000);
   const f = $("aFocus").value.trim();
-  const p = `Tu m'aides à compléter une carte de la guerre en Ukraine. Cherche sur le web (sources récentes et vérifiables) ${$("aN").value || 10} événements datés entre le ${$("aFrom").value} et le ${$("aTo").value}${f ? ", en priorité : " + f : ""}.
+  const p = `Tu m'aides à compléter une carte de la guerre russo-ukrainienne (événements en Ukraine, en Russie ou ailleurs, tant qu'ils sont liés au conflit : frappes en Russie, diplomatie, sanctions, livraisons d'armes…). Cherche sur le web (sources récentes et vérifiables) ${$("aN").value || 10} événements datés entre le ${$("aFrom").value} et le ${$("aTo").value}${f ? ", en priorité : " + f : ""}.
 
 Règles :
 - Uniquement des événements que tu as réellement trouvés dans une source que tu as consultée ; n'invente ni lien, ni date, ni coordonnées. Si tu n'es pas sûr, ne l'inclus pas.
 - Un lien (source_url) précis vers l'article ou la page, http(s). Sources neutres/factuelles de préférence (ISW, Reuters, AP, AFP, Le Monde, Kyiv Independent, DeepState, ministères) ; attribue les revendications à leur auteur.
-- Coordonnées lat/lon du lieu de l'action (ville ou secteur), pas de la capitale mentionnée dans l'article.
+- Coordonnées lat/lon du lieu de l'action (ville ou secteur), pas du lieu simplement mentionné dans l'article (pour une décision prise dans une capitale, mets cette capitale).
 - NE répète PAS les événements déjà sur la carte (liste ci-dessous) : évite les mêmes faits, même avec une autre source.
 - Type parmi : ${TYPES.join(" ; ")}.
 - Réponds uniquement par un tableau JSON, sans texte autour, au format :
@@ -474,10 +490,14 @@ function renderMine() {
   $("mineInfo").textContent = localEvents.length
     ? `${localEvents.length} événement(s) ajouté(s) sur cet appareil (visibles ici seulement). Pour les rendre définitifs : copie le JSON, ouvre data/events.json sur GitHub (crayon), colle-le dans la liste « events » (sans oublier la virgule avec l'événement précédent), puis « Commit » : la carte se reconstruit seule.`
     : "Aucun ajout local pour l'instant.";
+  $("hidBox").style.display = hidden.length ? "" : "none";
+  $("hidList").innerHTML = hidden.map(id => { const e = baseEvents.find(x => x.id === id); return `<div class="note">${esc(e ? fmtShort(e.date) + " · " + e.title : id)}<br><code>${esc(id)}</code></div>`; }).join("");
   $("mGh").href = `https://github.com/${REPO}/edit/main/data/events.json`;
 }
 $("mCopy").onclick = async () => { $("mMsg").textContent = (await copyText($("mOut").value)) ? "JSON copié." : "Copie impossible."; };
 $("mClear").onclick = () => { if (!localEvents.length || !confirm("Supprimer les ajouts locaux de cet appareil ?")) return; localEvents = []; lsSet([]); rebuildEvents(); refreshLegend(); renderMine(); draw(); };
+$("hidCopy").onclick = async () => { $("mMsg").textContent = (await copyText(hidden.join("\n"))) ? "Identifiants copiés." : "Copie impossible."; };
+$("hidRestore").onclick = () => { hidden = []; saveHidden(); rebuildEvents(); refreshLegend(); renderMine(); draw(); };
 refreshLegend();
 
 slider.oninput = draw;

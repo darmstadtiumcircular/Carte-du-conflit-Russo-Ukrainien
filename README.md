@@ -45,6 +45,10 @@ Boutons **＋ Événement** et **✨ Recherche IA** du panneau.
 
 La légende explique la couleur par type (jaune = mouvement du front, violet = revendication, vert = analyse, rouge = frappe/attaque, bleu = politique/diplomatie).
 
+Aucune restriction géographique : tout lieu du monde est accepté (frappes en Russie, diplomatie, etc.), seules des coordonnées valides sont exigées.
+
+**Supprimer** : dans la fiche d'un point, bouton « Supprimer » (ajout local) ou « Masquer » (événement du dépôt, masqué sur cet appareil seulement ; liste et restauration dans « Mes ajouts »). Pour supprimer pour tout le monde, retirer l'événement de `data/events.json`.
+
 GDELT a été retiré (géolocalisation non fiable).
 
 ## Clé CARTO (fond de carte)

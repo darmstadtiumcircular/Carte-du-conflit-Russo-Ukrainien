@@ -23,8 +23,8 @@ if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.date):
     raise SystemExit("--date doit être au format AAAA-MM-JJ")
 if not a.source_url.startswith(("http://", "https://")):
     raise SystemExit("--source-url doit être une URL http(s)")
-if not (43 <= a.lat <= 53 and 21 <= a.lon <= 42):
-    raise SystemExit("Coordonnées hors de la zone Ukraine/Russie occidentale : vérifie lat/lon")
+if not (-90 <= a.lat <= 90 and -180 <= a.lon <= 180):
+    raise SystemExit("Coordonnées invalides : vérifie lat/lon")
 
 slug = unicodedata.normalize("NFKD", a.place).encode("ascii", "ignore").decode().lower()
 slug = re.sub(r"[^a-z0-9]+", "-", slug).strip("-")
