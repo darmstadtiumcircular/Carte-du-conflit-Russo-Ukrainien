@@ -220,7 +220,7 @@ cmpSel.value = 0;
 document.getElementById("srcline").textContent =
   `${snaps[0].date.slice(0,4)} → ${snaps[snaps.length-1].date.slice(0,4)} · contours VIINA puis DeepState`;
 document.getElementById("foot").textContent =
-  "Version 1.1 · Générée le 2026-12-18 10:47 UTC. Contours simplifiés (~500 m) tous les 7 à 14 jours. VIINA inclut les zones contestées. À partir du 8 juillet 2024, DeepState utilise une autre méthode. La coupure de la courbe indique ce changement.";
+  "Version 1.1 · Générée le 2026-12-18 10:51 UTC. Contours simplifiés (~500 m) tous les 7 à 14 jours. VIINA inclut les zones contestées. À partir du 8 juillet 2024, DeepState utilise une autre méthode. La coupure de la courbe indique ce changement.";
 function freshness() {
   const last = series.at(-1).date;
   const stale = Date.now() - Date.parse(last) >= 4 * 86400000;
