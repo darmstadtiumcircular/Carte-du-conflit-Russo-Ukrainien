@@ -137,17 +137,22 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
   </div>
 
   <div id="pAi" style="display:none">
-    <p class="note">Copiez la demande dans ChatGPT ou Claude avec la recherche web activée, puis vérifiez les sources avant l’import.</p>
+    <p class="note">Copiez la demande dans une conversation ChatGPT avec accès en écriture au dépôt GitHub. Après votre envoi, ChatGPT peut ajouter les événements vérifiés directement au dépôt.</p>
     <div class="two"><div><label>Du<input type="date" id="aFrom"></label></div><div><label>Au<input type="date" id="aTo"></label></div></div>
     <div class="two"><div><label>Nombre d'événements<input type="number" id="aN" min="3" max="30" value="10"></label></div>
       <div><label>Thème (facultatif)<input id="aFocus" placeholder="ex. secteur de Pokrovsk"></label></div></div>
-    <div class="acts"><button class="primary" id="aCopy">1. Copier la demande</button>
+    <div class="acts"><button class="primary" id="aCopy">Copier la demande</button>
       <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer"><button type="button">ChatGPT ↗</button></a>
-      <a href="https://claude.ai/new" id="aOpen" target="_blank" rel="noopener noreferrer"><button type="button">Claude ↗</button></a></div>
-    <div class="note" id="aMsg"></div>
-    <label>2. Collez ici la réponse (JSON)<textarea id="aIn" placeholder='[{"date":"2025-03-01", …}]'></textarea></label>
-    <div class="acts"><button class="primary" id="aImport">Importer</button></div>
-    <div class="okm" id="aImpMsg"></div>
+    </div>
+    <div class="note" id="aMsg" role="status"></div>
+    <textarea id="aFallback" aria-label="Demande à copier manuellement" readonly hidden></textarea>
+    <details>
+      <summary>Sans accès GitHub · Import local</summary>
+      <div class="acts"><button id="aLocal">Copier la demande JSON</button></div>
+      <label>Réponse de ChatGPT (JSON)<textarea id="aIn" placeholder='[{"date":"2025-03-01", …}]'></textarea></label>
+      <div class="acts"><button class="primary" id="aImport">Importer</button></div>
+      <div class="okm" id="aImpMsg"></div>
+    </details>
   </div>
 
   <div id="pMine" style="display:none">
@@ -220,7 +225,7 @@ cmpSel.value = 0;
 document.getElementById("srcline").textContent =
   `${snaps[0].date.slice(0,4)} → ${snaps[snaps.length-1].date.slice(0,4)} · contours VIINA puis DeepState`;
 document.getElementById("foot").textContent =
-  "Version 1.1 · Générée le /*__BUILD__*/. Contours simplifiés (~500 m) tous les 7 à 14 jours. VIINA inclut les zones contestées. À partir du 8 juillet 2024, DeepState utilise une autre méthode. La coupure de la courbe indique ce changement.";
+  "Version 1.1.1 · Générée le /*__BUILD__*/. Contours simplifiés (~500 m) tous les 7 à 14 jours. VIINA inclut les zones contestées. À partir du 8 juillet 2024, DeepState utilise une autre méthode. La coupure de la courbe indique ce changement.";
 function freshness() {
   const last = series.at(-1).date;
   const stale = Date.now() - Date.parse(last) >= 4 * 86400000;
@@ -433,7 +438,7 @@ function refreshLegend() {
 
 // dialogue
 const tabs = {tAdd: "pAdd", tAi: "pAi", tMine: "pMine"};
-function showTab(t) { Object.entries(tabs).forEach(([b, p]) => { $(b).classList.toggle("on", b === t); $(p).style.display = b === t ? "" : "none"; }); if (t === "tAi") buildPrompt(); if (t === "tMine") renderMine(); }
+function showTab(t) { Object.entries(tabs).forEach(([b, p]) => { $(b).classList.toggle("on", b === t); $(p).style.display = b === t ? "" : "none"; }); if (t === "tMine") renderMine(); }
 Object.keys(tabs).forEach(b => $(b).onclick = () => showTab(b));
 const openTools = t => { $("tools").classList.add("open"); $("tools").classList.remove("hide"); showTab(t); };
 $("addBtn").onclick = () => openTools("tAdd");
@@ -463,11 +468,25 @@ $("evForm").onsubmit = ev => {
 // demande IA
 const iso = d => d.toISOString().slice(0, 10);
 (() => { const last = new Date(snaps[snaps.length - 1].date + "T12:00:00"), from = new Date(last); from.setDate(from.getDate() - 60); $("aFrom").value = iso(from); $("aTo").value = iso(last); })();
-function buildPrompt() {
+function buildPrompt(local = false) {
+  const from = $("aFrom").value, to = $("aTo").value, count = Number($("aN").value);
+  if (!okDate(from) || !okDate(to) || from > to) {
+    $("aMsg").textContent = "Vérifiez les dates et leur ordre.";
+    return "";
+  }
+  if (!Number.isInteger(count) || count < 3 || count > 30) {
+    $("aMsg").textContent = "Choisissez un nombre entier entre 3 et 30.";
+    return "";
+  }
+  const task = `Recherchez sur le web jusqu’à ${count} événements liés au conflit russo-ukrainien du ${from} au ${to} inclus. Thème facultatif : ${JSON.stringify($("aFocus").value.trim())}.
+Consultez les articles originaux et recoupez les sources si possible. Indiquez la date du fait, le lieu, la précision géographique, le média et le lien direct (source_url). Attribuez les revendications et écartez les faits ou coordonnées incertains. Rédigez en français.`;
+  if (!local) return `${task}
+
+Avec la connexion GitHub, lisez AGENTS.md et data/events.json sur main dans https://github.com/${REPO}. Vérifiez les doublons par date, lieu et fait. Ajoutez uniquement les nouveaux événements vérifiés à data/events.json en respectant le schéma, les identifiants uniques et le classement chronologique. Préservez les entrées existantes.
+Validez les données, puis enregistrez directement sur main. Contrôlez la reconstruction et le déploiement GitHub Pages par GitHub Actions. Indiquez les ajouts, les sources et le lien du commit. Si l’accès en écriture manque, signalez-le et fournissez le tableau JSON pour l’import local.`;
   const list = [...events].sort((a, b) => a.date.localeCompare(b.date)).map(e => `${e.date} | ${e.place} | ${e.title.slice(0, 80)}`);
   let txt = list.join("\n"); if (txt.length > 9000) txt = txt.slice(-9000);
-  const f = $("aFocus").value.trim();
-  const p = `Tu m'aides à compléter une carte de la guerre russo-ukrainienne (événements en Ukraine, en Russie ou ailleurs, tant qu'ils sont liés au conflit : frappes en Russie, diplomatie, sanctions, livraisons d'armes…). Cherche sur le web (sources récentes et vérifiables) ${$("aN").value || 10} événements datés entre le ${$("aFrom").value} et le ${$("aTo").value}${f ? ", en priorité : " + f : ""}.
+  return `${task} Pour cet import local, ne modifiez aucun dépôt.
 
 Règles :
 - Uniquement des événements que tu as réellement trouvés dans une source que tu as consultée ; n'invente ni lien, ni date, ni coordonnées. Si tu n'es pas sûr, ne l'inclus pas.
@@ -480,19 +499,34 @@ Règles :
 
 Événements déjà présents (date | lieu | titre) :
 ${txt}`;
-  $("aCopy").dataset.p = p;
-  return p;
 }
-["aFrom", "aTo", "aN", "aFocus"].forEach(i => $(i).oninput = buildPrompt);
+function clearPrompt() {
+  $("aMsg").textContent = "";
+  $("aFallback").hidden = true;
+  $("aFallback").value = "";
+}
+["aFrom", "aTo", "aN", "aFocus"].forEach(i => $(i).oninput = clearPrompt);
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
   const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select();
   let ok = false; try { ok = document.execCommand("copy"); } catch (e) {} ta.remove(); return ok;
 }
-$("aCopy").onclick = async () => {
-  const ok = await copyText(buildPrompt());
-  $("aMsg").textContent = ok ? "Demande copiée : colle-la dans ChatGPT ou Claude (avec recherche web), puis colle la réponse ci-dessous." : "Copie impossible : sélectionne le texte manuellement.";
-};
+async function copyPrompt(local) {
+  clearPrompt();
+  const request = buildPrompt(local);
+  if (!request) return;
+  if (await copyText(request)) {
+    $("aMsg").textContent = local ? "Demande copiée. Envoyez-la à ChatGPT puis importez sa réponse ici." :
+      "Demande copiée. Collez-la dans ChatGPT avec GitHub connecté, puis envoyez-la.";
+  } else {
+    $("aMsg").textContent = "Copiez le texte ci-dessous et envoyez-le à ChatGPT.";
+    $("aFallback").value = request;
+    $("aFallback").hidden = false;
+    $("aFallback").select();
+  }
+}
+$("aCopy").onclick = () => copyPrompt(false);
+$("aLocal").onclick = () => copyPrompt(true);
 $("aImport").onclick = () => {
   const t = $("aIn").value; let arr;
   try { const m = t.match(/\[[\s\S]*\]|\{[\s\S]*\}/); const j = JSON.parse(m ? m[0] : t); arr = Array.isArray(j) ? j : (j.events || [j]); }

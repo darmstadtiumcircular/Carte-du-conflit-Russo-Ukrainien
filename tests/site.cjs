@@ -32,6 +32,17 @@ for (const innerWidth of [390, 1440]) {
   run('cmpSel.value=+slider.value+1; draw()');
   assert.equal(element('method').hidden,true);
   assert.equal(element('deltaWrap').style.display,'');
-  run('buildPrompt()');
-  assert(element('aCopy').dataset.p.includes("source_url"));
+  element('aN').value = '10';
+  element('aFocus').value = 'Diplomatie';
+  const direct = run('buildPrompt()');
+  assert(direct.includes('darmstadtiumcircular/Carte-du-conflit-Russo-Ukrainien'));
+  assert(direct.includes('data/events.json') && direct.includes('Diplomatie'));
+  assert(direct.includes(element('aFrom').value) && direct.includes(element('aTo').value));
+  assert(!direct.includes('Réponds uniquement par un tableau JSON'));
+  assert(run('buildPrompt(true)').includes('Réponds uniquement par un tableau JSON'));
+  element('aN').value = '31';
+  assert.equal(run('buildPrompt()'), '');
+  element('aN').value = '10';
+  element('aFrom').value = '2099-12-31';
+  assert.equal(run('buildPrompt()'), '');
 }

@@ -16,7 +16,10 @@ courbe de surface, et événements localisés avec leur source cliquable.
 | `scripts/build_site.py` | Valide les événements et assemble `dist/carte.html`. |
 | `.github/workflows/update.yml` | Mise à jour quotidienne automatique. |
 
-## Version 1.1
+## Version 1.1.1
+
+La recherche fonctionne avec ChatGPT sans clé API OpenAI. Vous pouvez demander directement dans une conversation connectée à GitHub « Recherchez les événements vérifiables des sept derniers jours et ajoutez-les à data/events.json dans darmstadtiumcircular/Carte-du-conflit-Russo-Ukrainien sur main. Vérifiez le déploiement. »
+
 
 La courbe respecte les dates réelles. Elle est interrompue au changement de méthode du 8 juillet 2024. Le comparateur conserve les deux contours et masque la différence chiffrée entre sources différentes. Les dates de génération, du front et du dernier événement du dépôt figurent dans la légende.
 
@@ -47,7 +50,8 @@ python3 scripts/build_site.py
 Boutons **＋ Événement** et **✨ Recherche IA** du panneau.
 
 - **Formulaire** : date, type, titre, lieu, coordonnées (ou « Choisir sur la carte »), **source obligatoire** (nom + lien http/https). L'ajout s'affiche tout de suite (contour pointillé) et reste dans le navigateur de l'appareil.
-- **Recherche IA** prépare une demande à copier dans ChatGPT ou Claude. Relisez les sources, collez la réponse JSON et confirmez les ajouts. Un identifiant identique ou un même triplet date, lieu et titre signale un doublon. Une source peut documenter plusieurs faits. Les résultats restent locaux jusqu’à leur intégration dans le dépôt.
+- **Recherche IA** prépare une demande selon la période, le nombre et le thème choisis. Cliquez sur « Copier la demande », puis envoyez-la dans ChatGPT avec la connexion GitHub et les droits d’écriture sur le dépôt. ChatGPT peut alors mettre à jour le fichier des événements. GitHub Actions reconstruit et publie la carte. La carte ne détient aucun jeton GitHub et ne lance aucune recherche en arrière-plan.
+- **Sans accès GitHub** ouvre l’import local. Copiez la demande JSON dans ChatGPT, vérifiez les sources et importez la réponse. Les ajouts restent sur cet appareil.
 - **Rendre définitif** : onglet « Mes ajouts » → copier le JSON → l'insérer dans `data/events.json` sur GitHub (le lien est fourni) → la carte se reconstruit seule. Optionnel : `"github_repo": "utilisateur/depot"` dans `config.json`.
 
 La légende explique la couleur par type (jaune = mouvement du front, violet = revendication, vert = analyse, rouge = frappe/attaque, bleu = politique/diplomatie).
