@@ -9,17 +9,9 @@ root = pathlib.Path(__file__).resolve().parent.parent
 front = json.loads((root / "data/frontline.json").read_text(encoding="utf-8"))
 events = json.loads((root / "data/events.json").read_text(encoding="utf-8"))["events"]
 
-required = {"id", "date", "lat", "lon", "place", "title", "type", "precision", "status", "source_name", "source_url"}
-ids = set()
-for e in events:
-    missing = required - e.keys()
-    if missing:
-        raise SystemExit(f"Événement {e.get('id')} : champs manquants {sorted(missing)}")
-    if not str(e["source_url"]).startswith(("http://", "https://")):
-        raise SystemExit(f"Événement {e['id']} : source_url invalide")
-    if e["id"] in ids:
-        raise SystemExit(f"Identifiant en double : {e['id']}")
-    ids.add(e["id"])
+from validate import validate_events, validate_front
+validate_events(events)
+validate_front(front)
 
 base = json.loads((root / "data/basemap.json").read_text(encoding="utf-8"))
 data = {"basemap": base, "snapshots": front["snapshots"], "series": front["series"], "events": events}

@@ -90,6 +90,7 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
   <div class="stats">
     <span>Zone occupée <b id="area"></b> <span class="badge" id="srcBadge"></span></span>
     <span id="deltaWrap"><b id="delta" class="delta"></b> depuis</span>
+    <span id="method" class="badge" hidden>VIINA / DeepState · surfaces non comparables</span>
     <select id="cmpSel" aria-label="Date de comparaison"></select>
   </div>
   <div class="stats" style="margin-top:6px">
@@ -101,12 +102,14 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
   <details>
     <summary>Légende et notes</summary>
     <div class="legend">
-      <span><i class="sw" style="background:var(--occ);opacity:.55"></i>Zone occupée (DeepState)</span>
+      <span><i class="sw" style="background:var(--occ);opacity:.55"></i>Zone représentée selon la source</span>
       <span><i class="sw" style="border:2px dashed var(--cmp);height:0;width:16px"></i>Contour à la date comparée</span>
     </div>
     <div class="legend" style="margin-bottom:0"><b>Événements (couleur = type)</b></div>
     <div class="lg" id="lgTypes"></div>
     <div class="foot" style="margin-top:0">Plus un point est grand et opaque, plus sa date est proche de celle affichée (jusqu'à 3 mois d'écart) ; contour épais = même jour. Contour <b>pointillé</b> = événement ajouté localement sur cet appareil, pas encore dans le dépôt.</div>
+    <label class="foot"><input id="future" type="checkbox"> Inclure aussi les 90 jours suivants</label>
+    <div class="foot" id="fresh"></div>
     <div class="foot" id="foot"></div>
   </details>
 </div>
@@ -134,14 +137,15 @@ select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--
   </div>
 
   <div id="pAi" style="display:none">
-    <p class="note">Une page web ne peut pas interroger Claude toute seule. Ce raccourci prépare une demande complète (avec la liste des événements déjà présents, pour éviter les doublons) : tu la colles dans Claude, puis tu importes sa réponse ci-dessous.</p>
+    <p class="note">Copiez la demande dans ChatGPT ou Claude avec la recherche web activée, puis vérifiez les sources avant l’import.</p>
     <div class="two"><div><label>Du<input type="date" id="aFrom"></label></div><div><label>Au<input type="date" id="aTo"></label></div></div>
     <div class="two"><div><label>Nombre d'événements<input type="number" id="aN" min="3" max="30" value="10"></label></div>
       <div><label>Thème (facultatif)<input id="aFocus" placeholder="ex. secteur de Pokrovsk"></label></div></div>
     <div class="acts"><button class="primary" id="aCopy">1. Copier la demande</button>
-      <a id="aOpen" target="_blank" rel="noopener noreferrer"><button type="button">Ouvrir Claude ↗</button></a></div>
+      <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer"><button type="button">ChatGPT ↗</button></a>
+      <a href="https://claude.ai/new" id="aOpen" target="_blank" rel="noopener noreferrer"><button type="button">Claude ↗</button></a></div>
     <div class="note" id="aMsg"></div>
-    <label>2. Colle ici la réponse de Claude (JSON)<textarea id="aIn" placeholder='[{"date":"2025-03-01", …}]'></textarea></label>
+    <label>2. Collez ici la réponse (JSON)<textarea id="aIn" placeholder='[{"date":"2025-03-01", …}]'></textarea></label>
     <div class="acts"><button class="primary" id="aImport">Importer</button></div>
     <div class="okm" id="aImpMsg"></div>
   </div>
@@ -216,7 +220,14 @@ cmpSel.value = 0;
 document.getElementById("srcline").textContent =
   `${snaps[0].date.slice(0,4)} → ${snaps[snaps.length-1].date.slice(0,4)} · contours VIINA puis DeepState`;
 document.getElementById("foot").textContent =
-  "Version de la page : /*__BUILD__*/. Contours simplifiés (~500 m), un instantané tous les 7 à 14 jours. Avant le 8 juillet 2024 : VIINA (zones contrôlées ou contestées, dérivées de la presse, par localité : précision grossière ; surfaces non comparables au centimètre avec DeepState). Ensuite : DeepState. Un événement s'affiche 3 mois avant et après sa date, avec une opacité décroissante : sa date exacte est dans la fiche.";
+  "Version 1.1 · Générée le /*__BUILD__*/. Contours simplifiés (~500 m) tous les 7 à 14 jours. VIINA inclut les zones contestées. À partir du 8 juillet 2024, DeepState utilise une autre méthode. La coupure de la courbe indique ce changement.";
+function freshness() {
+  const last = series.at(-1).date;
+  const stale = Date.now() - Date.parse(last) >= 4 * 86400000;
+  document.getElementById("fresh").textContent = "Front au " + fmt(last) + (stale ? " (plus de 3 jours)" : "") +
+    " · Dernier événement du dépôt " + (D.events.length ? fmt(D.events.map(e => e.date).sort().at(-1)) : "indisponible");
+}
+freshness();
 
 function draw() {
   const i = +slider.value, j = +cmpSel.value;
@@ -230,7 +241,8 @@ function draw() {
   document.getElementById("area").textContent = "≈ " + nf.format(s.area_km2) + " km²";
   document.getElementById("srcBadge").textContent = s.source === "VIINA" ? "VIINA · approximatif" : "DeepState";
   const d = s.area_km2 - c.area_km2, el = document.getElementById("delta");
-  document.getElementById("deltaWrap").style.display = j === i ? "none" : "";
+  document.getElementById("deltaWrap").style.display = j === i || s.source !== c.source ? "none" : "";
+  document.getElementById("method").hidden = s.source === c.source;
   el.textContent = (d > 0 ? "+" : d < 0 ? "−" : "") + nf.format(Math.abs(d)) + " km²";
   el.className = "delta " + (d > 0 ? "up" : d < 0 ? "down" : "");
   drawSpark(s.date);
@@ -239,13 +251,17 @@ function draw() {
 
 function drawSpark(date) {
   const svg = document.getElementById("spark");
-  const vals = series.map(x => x.area_km2), sorted = [...vals].sort((p, q) => p - q);
-  const mn = sorted[Math.floor(sorted.length * .03)], mx = sorted[Math.floor(sorted.length * .97)], span = Math.max(mx - mn, 1);
-  const x = k => (k / (series.length - 1)) * 300, y = v => Math.min(30, Math.max(4, 30 - ((v - mn) / span) * 26));   // pics extrêmes écrêtés
-  const pts = series.map((p, k) => `${x(k).toFixed(1)},${y(p.area_km2).toFixed(1)}`).join(" ");
-  const k = Math.max(0, series.findIndex(p => p.date === date));
-  svg.innerHTML = `<polyline points="${pts}" fill="none" stroke="${css("--muted")}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` +
-    `<line x1="${x(k)}" x2="${x(k)}" y1="0" y2="34" stroke="${css("--occ")}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  const vals = series.map(p => p.area_km2);
+  const mn = Math.min(...vals), span = Math.max(1, Math.max(...vals) - mn);
+  const start = Date.parse(series[0].date);
+  const duration = Math.max(1, Date.parse(series.at(-1).date) - start);
+  const x = d => 300 * (Date.parse(d) - start) / duration;
+  const path = series.map((p, i) => {
+    const cmd = series[i-1]?.source === p.source ? "L" : "M";
+    return cmd + x(p.date).toFixed(2) + " " + (30 - 26 * (p.area_km2 - mn) / span).toFixed(2);
+  }).join(" ");
+  svg.innerHTML = `<path d="${path}" fill="none" stroke="${css("--muted")}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+    <line x1="${x(date)}" x2="${x(date)}" y1="0" y2="34" stroke="${css("--occ")}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
 }
 
 function rel(delta) {
@@ -266,7 +282,7 @@ const markers = new Map();
 const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5);
 function drawEvents(cur) {
   evLayer.clearLayers(); markers.clear();
-  const visible = events.map(e => ({e, delta: dayDiff(cur, e.date)})).filter(x => Math.abs(x.delta) <= WINDOW);
+  const visible = events.map(e => ({e, delta: dayDiff(cur, e.date)})).filter(x => Math.abs(x.delta) <= WINDOW && (x.delta >= 0 || $("future").checked));
   visible.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));   // les plus proches de la date au-dessus
   visible.forEach(({e, delta}) => {
     const k = Math.abs(delta) / WINDOW;                              // 0 = le jour même, 1 = au bord de la fenêtre
@@ -282,10 +298,10 @@ function drawEvents(cur) {
 function renderList(visible) {
   const box = document.getElementById("evList");
   const list = [...visible].sort((a, b) => b.date.localeCompare(a.date));
-  document.getElementById("sheetTitle").textContent = "Événements à ± 3 mois";
+  document.getElementById("sheetTitle").textContent = $("future").checked ? "Événements à ± 90 jours" : "Événements des 90 derniers jours";
   box.innerHTML = list.length ? list.map(e => `<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><br>
     <small>${esc(fmtShort(e.date))} · ${esc(e.place)} · ${esc(e.source_name)}${e.local ? " · ajouté localement" : ""}</small></div>`).join("")
-    : "<p>Aucun événement dans les 3 mois autour de cette date.</p>";
+    : "<p>Aucun événement pour cette période.</p>";
   box.querySelectorAll(".ev").forEach(n => n.onclick = () => {
     const e = events.find(x => x.id === n.dataset.id), m = markers.get(n.dataset.id);
     document.getElementById("sheet").classList.remove("open");
@@ -326,6 +342,7 @@ async function refresh() {
       if (!res.ok) throw new Error("HTTP " + res.status);
       const geometry = mergeFeatures(await res.json());
       const area = Math.round(geomKm2(geometry));
+      if (!Number.isFinite(area) || area <= 0) throw new Error("Contour invalide");
       series.push({date: d, area_km2: area, source: "DeepState"});
       snaps.push({date: d, source: "DeepState", area_km2: area, geometry});
       cmpSel.add(new Option(fmt(d), snaps.length - 1));
@@ -333,10 +350,11 @@ async function refresh() {
     }
   } catch (e) { failed = true; console.warn(e); }
   slider.max = snaps.length - 1;
+  freshness();
   if (added) { slider.value = snaps.length - 1; draw(); }
   const last = series[series.length - 1].date;
   msg.textContent = failed ? "Réseau indisponible ou bloqué (réessaie plus tard)."
-    : added ? `À jour au ${fmt(last)} (+${added} j).` : `Déjà à jour (dernière donnée : ${fmt(last)}).`;
+    : added ? `À jour au ${fmt(last)} (+${added} j).` : `Aucun ajout (dernière donnée : ${fmt(last)}).`;
   btn.disabled = false;
 }
 document.getElementById("refresh").onclick = refresh;
@@ -347,32 +365,36 @@ const TYPES = ["Mouvement du front", "Frappe / attaque", "Revendication", "Polit
 const baseEvents = D.events;
 const lsGet = () => { try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); } catch (e) { return []; } };
 const lsSet = v => { try { localStorage.setItem(LS_KEY, JSON.stringify(v)); return true; } catch (e) { return false; } };
-let localEvents = lsGet().filter(e => e && e.id && e.date && isFinite(e.lat) && isFinite(e.lon));
+const stored = lsGet();
+let localEvents = (Array.isArray(stored) ? stored : []).filter(e => e && e.id && e.date && isFinite(e.lat) && isFinite(e.lon));
 const HID_KEY = "carte_hidden_v1";
 let hidden = []; try { hidden = JSON.parse(localStorage.getItem(HID_KEY) || "[]"); } catch (e) {}
+if (!Array.isArray(hidden)) hidden = [];
 const saveHidden = () => { try { localStorage.setItem(HID_KEY, JSON.stringify(hidden)); } catch (e) {} };
 const rebuildEvents = () => { events = [...baseEvents.filter(e => !hidden.includes(e.id)), ...localEvents.map(e => ({...e, local: true}))]; };
 rebuildEvents();
 
 const $ = id => document.getElementById(id);
-const okUrl = u => { try { return /^https?:$/.test(new URL(u).protocol); } catch (e) { return false; } };
-const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + "T12:00:00"));
-const kmBetween = (a, b) => { const r = Math.PI / 180, dx = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) * r / 2), dy = (b.lat - a.lat) * r; return 6371 * Math.hypot(dx, dy); };
+const okUrl = u => { try { return !/\s/.test(u) && /^https?:\/\//i.test(u) && /^https?:$/.test(new URL(u).protocol); } catch (e) { return false; } };
+const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !d.startsWith("0000") && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10) === d;
 const slug = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 function isDup(n) {
-  return events.some(e => e.id === n.id || e.source_url === n.source_url ||
-    (Math.abs(dayDiff(e.date, n.date)) <= 3 && kmBetween(e, n) < 25 && e.type === n.type));
+  const norm = s => String(s).trim().toLowerCase().replace(/\s+/g, " ");
+  return [...baseEvents, ...localEvents].some(e => e.id === n.id ||
+    (e.date === n.date && norm(e.place) === norm(n.place) && norm(e.title) === norm(n.title)));
 }
 function checkEvent(o) {              // renvoie {ev} ou {err}
-  const lat = parseFloat(String(o.lat).replace(",", ".")), lon = parseFloat(String(o.lon).replace(",", "."));
-  const t = k => String(o[k] ?? "").trim();
+  if (!o || typeof o !== "object") return {err:"objet attendu"};
+  const coord = v => typeof v === "number" ? v : typeof v === "string" && /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(v.trim()) ? Number(v.replace(",", ".")) : NaN;
+  const lat = coord(o.lat), lon = coord(o.lon);
+  const t = k => typeof o[k] === "string" ? o[k].trim() : "";
   if (!okDate(t("date"))) return {err: "date invalide (AAAA-MM-JJ)"};
   if (!isFinite(lat) || !isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return {err: "coordonnées invalides"};
   if (!t("title") || !t("place")) return {err: "titre ou lieu manquant"};
   if (!okUrl(t("source_url")) || !t("source_name")) return {err: "source (nom + lien http/https) obligatoire"};
   const type = TYPES.includes(t("type")) ? t("type") : (t("type") === "Frappe" ? "Frappe / attaque" : null);
   if (!type) return {err: "type inconnu (" + t("type") + ")"};
-  const id = t("id") || `${t("date")}-${slug(t("place"))}-${slug(t("title")).slice(0, 20)}`;
+  const id = t("id") || `${t("date")}-${slug(t("place"))}-${slug(t("title")) || crypto.randomUUID()}`;
   return {ev: {id, date: t("date"), lat: +lat.toFixed(4), lon: +lon.toFixed(4), place: t("place"), title: t("title"), type,
     precision: t("precision") || "Ville / localité", status: t("status") || "ajout manuel - à vérifier",
     source_name: t("source_name"), source_url: t("source_url"), note: t("note")}};
@@ -434,8 +456,8 @@ $("evForm").onsubmit = ev => {
   const o = {date: $("fDate").value, type: $("fType").value, title: $("fTitle").value, place: $("fPlace").value, lat: $("fLat").value, lon: $("fLon").value,
     precision: $("fPrec").value, source_name: $("fSrcN").value, source_url: $("fSrcU").value, note: $("fNote").value};
   const r = addLocal([o]);
-  $("fMsg").textContent = r.added ? "Ajouté. Pour le garder durablement : onglet « Mes ajouts » → copier le JSON dans data/events.json." : (r.dup ? "Un événement très proche existe déjà (même source, ou même type à moins de 25 km et 3 jours)." : "Refusé : " + r.errs.join(" ; "));
-  if (r.added) { ["fTitle", "fPlace", "fLat", "fLon", "fSrcN", "fSrcU", "fNote"].forEach(i => $(i).value = ""); const e = localEvents[localEvents.length - 1]; slider.value = snaps.reduce((b, s, i) => Math.abs(dayDiff(s.date, e.date)) < Math.abs(dayDiff(snaps[b].date, e.date)) ? i : b, 0); draw(); }
+  $("fMsg").textContent = r.added ? "Ajouté. Pour le garder durablement : onglet « Mes ajouts » → copier le JSON dans data/events.json." : (r.dup ? "Identifiant ou événement déjà présent (date, lieu et titre identiques)." : "Refusé : " + r.errs.join(" ; "));
+  if (r.added) { ["fTitle", "fPlace", "fLat", "fLon", "fSrcN", "fSrcU", "fNote"].forEach(i => $(i).value = ""); const e = localEvents[localEvents.length - 1]; const i = snaps.findIndex(s => s.date >= e.date); slider.value = i < 0 ? snaps.length - 1 : i; draw(); if (!markers.has(e.id)) $("fMsg").textContent += " Hors de la période visible."; }
 };
 
 // demande IA
@@ -459,7 +481,6 @@ Règles :
 Événements déjà présents (date | lieu | titre) :
 ${txt}`;
   $("aCopy").dataset.p = p;
-  $("aOpen").href = "https://claude.ai/new?q=" + encodeURIComponent(p.slice(0, 7000));
   return p;
 }
 ["aFrom", "aTo", "aN", "aFocus"].forEach(i => $(i).oninput = buildPrompt);
@@ -470,15 +491,18 @@ async function copyText(t) {
 }
 $("aCopy").onclick = async () => {
   const ok = await copyText(buildPrompt());
-  $("aMsg").textContent = ok ? "Demande copiée : colle-la dans une conversation Claude (avec recherche web), puis colle la réponse ci-dessous." : "Copie impossible : sélectionne le texte manuellement.";
+  $("aMsg").textContent = ok ? "Demande copiée : colle-la dans ChatGPT ou Claude (avec recherche web), puis colle la réponse ci-dessous." : "Copie impossible : sélectionne le texte manuellement.";
 };
-$("aOpen").onclick = () => { copyText(buildPrompt()); $("aMsg").textContent = "Demande aussi copiée dans le presse-papiers : si Claude s'ouvre sans texte, colle-la."; };
 $("aImport").onclick = () => {
   const t = $("aIn").value; let arr;
   try { const m = t.match(/\[[\s\S]*\]|\{[\s\S]*\}/); const j = JSON.parse(m ? m[0] : t); arr = Array.isArray(j) ? j : (j.events || [j]); }
-  catch (e) { $("aImpMsg").textContent = "JSON illisible : colle uniquement le tableau renvoyé par Claude."; return; }
+  catch (e) { $("aImpMsg").textContent = "JSON illisible : colle uniquement le tableau renvoyé par l’assistant."; return; }
+  if (!Array.isArray(arr)) { $("aImpMsg").textContent = "Tableau attendu."; return; }
+  const preview = arr.map(checkEvent).filter(r => r.ev && !isDup(r.ev)).map(r => r.ev);
+  if (preview.length && !confirm("Confirmer les ajouts locaux après vérification des sources ?\n" +
+    preview.map(e => e.date + " · " + e.title + " · " + e.source_name).join("\n"))) return;
   const r = addLocal(arr); $("aImpMsg").textContent = summ(r) + (r.added ? " Vérifie les sources, puis exporte via « Mes ajouts »." : "");
-  if (r.added) $("aIn").value = "";
+  if (r.added && !r.errs.length) $("aIn").value = "";
 };
 
 // export
@@ -500,6 +524,7 @@ $("hidCopy").onclick = async () => { $("mMsg").textContent = (await copyText(hid
 $("hidRestore").onclick = () => { hidden = []; saveHidden(); rebuildEvents(); refreshLegend(); renderMine(); draw(); };
 refreshLegend();
 
+$("future").onchange = draw;
 slider.oninput = draw;
 cmpSel.onchange = draw;
 document.getElementById("evBtn").onclick = () => document.getElementById("sheet").classList.add("open");

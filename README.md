@@ -9,23 +9,30 @@ courbe de surface, et événements localisés avec leur source cliquable.
 |---|---|
 | `config.json` | Réglages : clé CARTO. |
 | `index.html`, `docs/index.html`, `dist/carte.html` | La carte, autonome (données intégrées), en trois copies identiques : racine et `docs/` pour GitHub Pages. |
-| `data/frontline.json` | Contours de la zone occupée (VIINA puis DeepState, tous les 7-14 jours) + surface quotidienne. |
+| `data/frontline.json` | Contours de la zone occupée (VIINA puis DeepState, tous les 7-14 jours) + série des surfaces. |
 | `data/events.json` | Événements : date, lieu (lat/lon), titre, type, précision, statut, **source obligatoire**. |
 | `scripts/update.py` | Récupère l'historique à jour, régénère données et page. |
 | `scripts/add_event.py` | Ajoute un événement (refuse s'il n'a pas de source). |
 | `scripts/build_site.py` | Valide les événements et assemble `dist/carte.html`. |
 | `.github/workflows/update.yml` | Mise à jour quotidienne automatique. |
 
+## Version 1.1
+
+La courbe respecte les dates réelles. Elle est interrompue au changement de méthode du 8 juillet 2024. Le comparateur conserve les deux contours et masque la différence chiffrée entre sources différentes. Les dates de génération, du front et du dernier événement du dépôt figurent dans la légende.
+
 ## Mise à jour automatique
 
-1. Crée un dépôt GitHub et envoie tout le contenu de ce dossier, **y compris le dossier caché `.github`** (il contient le workflow ; il est souvent oublié lors d'un glisser-déposer).
-2. Réglages > Pages > « Deploy from a branch » > branche `main`, dossier `/ (root)` **ou** `/docs` : les deux contiennent un `index.html`.
-   Si le site affiche le README au lieu de la carte, c'est qu'aucun `index.html` n'est à l'endroit choisi.
-3. Onglet Actions > « Mise à jour de la carte » > Run workflow, pour vérifier. Ensuite il tourne chaque jour à 04:30 UTC :
-   il télécharge l'historique, reconstruit la carte et commit `data/`, `dist/`, `docs/` et `index.html`.
+Le workflow `.github/workflows/update.yml` reconstruit les pages après modification des sources sur main. Le déclenchement quotidien à 04 h 30 UTC et le lancement manuel depuis Actions téléchargent également les contours. Un historique amputé ou daté dans le futur est refusé. Le workflow teste les résultats avant de synchroniser les trois pages et de déployer le dossier docs avec GitHub Pages. Vérifiez le résultat dans Actions. Le déploiement nécessite Pages activé et les droits d’écriture du workflow.
 
-En local : `pip install shapely pyproj && python3 scripts/update.py`.
-Le script affiche un avertissement si la dernière donnée a plus de 3 jours.
+Pour reconstruire sans téléchargement avec Python 3.12 et Node.js 22 ou plus récent, lancez à la racine du dépôt
+
+```sh
+python3 scripts/build_site.py
+python3 -m unittest discover -s tests
+node tests/site.cjs
+```
+
+Pour actualiser les contours, installez shapely et pyproj puis lancez `python3 scripts/update.py`. Un avertissement signale une dernière donnée de plus de trois jours.
 
 ## Ajouter un événement
 
@@ -40,7 +47,7 @@ python3 scripts/build_site.py
 Boutons **＋ Événement** et **✨ Recherche IA** du panneau.
 
 - **Formulaire** : date, type, titre, lieu, coordonnées (ou « Choisir sur la carte »), **source obligatoire** (nom + lien http/https). L'ajout s'affiche tout de suite (contour pointillé) et reste dans le navigateur de l'appareil.
-- **Recherche IA** : une page web ne peut pas appeler Claude seule. Le bouton prépare une demande complète (période, nombre, thème + liste des événements déjà présents pour éviter les doublons). On la copie (ou « Ouvrir Claude », lien non garanti), on la colle dans Claude, puis on colle la réponse JSON dans la zone « Importer » : validation (source obligatoire, coordonnées plausibles, doublons ignorés).
+- **Recherche IA** prépare une demande à copier dans ChatGPT ou Claude. Relisez les sources, collez la réponse JSON et confirmez les ajouts. Un identifiant identique ou un même triplet date, lieu et titre signale un doublon. Une source peut documenter plusieurs faits. Les résultats restent locaux jusqu’à leur intégration dans le dépôt.
 - **Rendre définitif** : onglet « Mes ajouts » → copier le JSON → l'insérer dans `data/events.json` sur GitHub (le lien est fourni) → la carte se reconstruit seule. Optionnel : `"github_repo": "utilisateur/depot"` dans `config.json`.
 
 La légende explique la couleur par type (jaune = mouvement du front, violet = revendication, vert = analyse, rouge = frappe/attaque, bleu = politique/diplomatie).
@@ -75,14 +82,12 @@ Pour que le fichier lui-même soit à jour, utilise le workflow GitHub Actions c
 
 ## Fenêtre temporelle des événements
 
-Un événement est visible 90 jours avant et après sa date (réglable : constante `WINDOW` dans `src/template.html`),
-avec une opacité et une taille décroissantes. La date exacte est dans la fiche.
+Par défaut, la carte affiche le jour sélectionné et les 90 jours précédents. Dans « Légende et notes », cochez « Inclure aussi les 90 jours suivants » pour explorer les événements postérieurs.
 
 ## Limites connues
 
 - Les surfaces VIINA et DeepState ne sont pas strictement comparables (méthodes différentes) : un léger saut est visible au 8 juillet 2024.
-- Contours simplifiés (~500 m), un instantané tous les 7 jours (depuis juin 2025) ou 14 jours avant ; la surface, elle, est calculée chaque jour.
-- **Événements** : 36 à ce jour (février 2022 → juillet 2026). Les 8 premiers sont « amorçage - à vérifier » ; les autres ont une URL réelle issue de recherches mais la page n'a pas été relue en entier (« date connue, page non relue »). Aucun flux automatique : ajout via `scripts/add_event.py`. Il reste beaucoup à compléter, notamment 2023-2025 et août-décembre 2026.
+- Contours simplifiés (~500 m), un instantané tous les 7 jours (depuis juin 2025) ou 14 jours avant ; la fréquence des surfaces dépend des observations disponibles.
+- **Événements** au lancement de la v1.1, 70 entrées dont 34 marquées « source consultée », 28 pages non relues et 8 entrées d’amorçage à vérifier. Les contrôles techniques ne certifient pas les faits.
 - ACLED (clé d'accès gratuite requise) serait la suite logique pour automatiser les événements.
-- Le workflow GitHub Actions n'a pas pu être exécuté depuis l'environnement de création ; `update.py` a été testé.
 - Licences : le code du dépôt DeepState est en GPL-3 ; vérifie les conditions de réutilisation de DeepState et de VIINA avant publication.

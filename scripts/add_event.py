@@ -38,5 +38,7 @@ doc["events"].append({
     "source_name": a.source_name, "source_url": a.source_url, "note": a.note,
 })
 doc["events"].sort(key=lambda e: e["date"])
+from validate import validate_events
+validate_events(doc["events"])
 path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("Ajouté :", new_id)

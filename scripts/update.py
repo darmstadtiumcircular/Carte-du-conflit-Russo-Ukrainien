@@ -22,7 +22,19 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["git", "clone", "--depth", "1", REPO, tmp + "/src"], check=True)
         # historique DeepState quotidien (dossier data/) + historique VIINA figé lu dans data/viina_cache.json
-        build_data.main(str(pathlib.Path(tmp) / "src" / "data"), None, str(root / "data/frontline.json"))
+        from validate import validate_front
+        import shutil
+        target = root / "data/frontline.json"
+        previous = json.loads(target.read_text())
+        candidate = pathlib.Path(tmp) / "frontline.json"
+        shutil.copy(root / "data/viina_cache.json", candidate.parent)
+        build_data.main(str(pathlib.Path(tmp) / "src" / "data"), None, str(candidate))
+        current = json.loads(candidate.read_text())
+        validate_front(current)
+        dates = {r["date"] for r in current["series"]}
+        if any(r["date"] not in dates for r in previous["series"]) or max(dates) > datetime.date.today().isoformat():
+            raise ValueError("Historique incomplet ou date future, ancienne version conservée")
+        shutil.copyfile(candidate, target)
 
     last = json.loads((root / "data/frontline.json").read_text(encoding="utf-8"))["series"][-1]["date"]
     age = (datetime.date.today() - datetime.date.fromisoformat(last)).days
